@@ -170,8 +170,17 @@
     } else if(!j.salaryOnly) {
       // оклад не посчитался (сбой/долгий ответ) — не показываем «всё вместе с будущим»
       html+='<div class="total">'+money(j.totalDelivered||0)+' ₸</div>';
-      html+='<div class="small" style="margin-top:4px;color:#e8c07d">Оклад сейчас не посчитался — откройте окно ещё раз через минуту.</div>';
-      if(window.__msReport) window.__msReport('error','my-earnings: нет блока оклада');
+      // сервер сообщает причину (salaryWhy): скрыт из ведомости / нет в ведомости / не целый месяц —
+      // это не сбой, пишем понятную фразу и в журнал не шлём; настоящую ошибку ведомости — с её текстом
+      var SW=j.salaryWhy||null, why=SW&&SW.why;
+      if(why==='hidden'||why==='not_in_slip'){
+        html+='<div class="small muted" style="margin-top:4px">За этот месяц оклад в ведомости не ведётся.</div>';
+      } else if(why==='not_month'){
+        html+='<div class="small muted" style="margin-top:4px">Оклад считается только за целый месяц.</div>';
+      } else {
+        html+='<div class="small" style="margin-top:4px;color:#e8c07d">Оклад сейчас не посчитался — откройте окно ещё раз через минуту.</div>';
+        if(window.__msReport) window.__msReport('error','my-earnings: нет блока оклада'+(why==='error'&&SW.error?(' — ведомость: '+SW.error):''));
+      }
       html+='<div class="small muted" style="margin-top:4px">за '+MONTHS[cur.m].toLowerCase()+' '+cur.y+'</div>';
     }
     // ТОЛЬКО ОКЛАД (10.2026): сдельной нет — блоки «к выплате / в работе», «по дням»
