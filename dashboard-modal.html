@@ -89,6 +89,13 @@
     <!-- разделы — внизу вкладками, как в Бухгалтерии; открытый раздел подсвечен -->
     <!-- старые вкладки «Должности», «Сотрудники», «Табель» спрятаны сразу (они под «HR»), а вся полоса показывается, когда расклад готов — без мигания старого вида (26.11.2026) -->
     <style>#positionsBtn,#workers,#tabelBtn{display:none!important}#barTabs.wait{visibility:hidden}</style>
+    <!-- ТЕЛЕФОН (решение Асхата, 30.11.2026): боковые кнопки HR и Аналитики съедали половину экрана — на узком экране они ложатся строкой сверху -->
+    <style>@media (max-width:760px){
+      #hrOverlay,#anOverlay{flex-direction:column!important}
+      #hrNav,#anNav{flex:0 0 auto!important;display:flex;gap:6px;overflow-x:auto;overflow-y:hidden;padding:8px 10px!important;border-right:0!important;border-bottom:1px solid var(--line);-webkit-overflow-scrolling:touch}
+      #hrNav button,#anNav button{display:inline-block!important;width:auto!important;flex:0 0 auto;margin:0!important;padding:8px 12px!important;white-space:nowrap}
+      #hrFrame,#anFrame{width:100%;flex:1 1 auto;min-height:0}
+    }</style>
     <div class="tabs wait" id="barTabs">
       <div class="tab" id="financeBtn" data-sec="1" data-per="1" title="Расходы, налоги, чистая прибыль">Финансы</div>
       <!-- «Уступки» убраны (решение Асхата, 11.2026): механизм цены и скидок продумаем заново -->

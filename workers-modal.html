@@ -82,6 +82,14 @@
     .chips.locked .chipcb:not(.on):not(.warn):not(:has(.hidestats)){display:none}
     .chips.locked:not(:has(.chipcb.on))::after{content:'—';color:var(--muted);font-size:12.5px}
     .derived{font-size:10.5px;color:#9ee6bd;text-transform:none;letter-spacing:0;margin-left:6px}
+    /* ТЕЛЕФОН (решение Асхата, 30.11.2026): пояснение к галочке уходит под название, а не в узкий столбец справа */
+    @media (max-width:760px){
+      .tn .tl{display:flex;flex-wrap:wrap;align-items:flex-start;gap:4px 8px;font-size:14.5px;padding:5px 0}
+      .tn .tl input{flex:0 0 auto;width:19px;height:19px;transform:none;margin:1px 0 0}
+      .tn .th{flex:0 0 100%;display:block;padding-left:27px;font-size:12.5px;line-height:1.35;white-space:normal}
+      .tree{padding:6px 8px;overflow:hidden}
+      body{overflow-x:hidden}
+    }
   </style>
 </head>
 <body>
