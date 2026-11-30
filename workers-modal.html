@@ -379,7 +379,7 @@
           '<div class="hint" id="rqMsg" style="margin-top:6px">Если человек уже есть в списке ниже — выберите его в «Кто это», иначе появится дубль без должности.</div></div>';
         function dec(id,ok){ var m=document.getElementById('rqMsg'); if(ok&&!document.getElementById('rqW'+id).value){ m.style.color='#ff8f85'; m.textContent='Сначала выберите в «Кто это» — существующего сотрудника или «новый».'; return; } m.textContent='Сохраняю…';
           fetch(WORKER+'/auth-decide'+q,{method:'POST',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:+id,approve:!!ok,workerId:ok&&document.getElementById('rqW'+id).value!=='__new'?document.getElementById('rqW'+id).value:'',positionId:ok?document.getElementById('rqP'+id).value:''})})
-            .then(function(r){return r.json();}).then(function(j){ if(j&&j.ok){ loadRequests(); if(typeof loadAll==='function') loadAll(); else location.reload(); } else { m.style.color='#ff8f85'; m.textContent=(j&&j.error)||'ошибка'; } })
+            .then(function(r){return r.json();}).then(function(j){ if(j&&j.ok){ try{ window.parent.postMessage({ms:'hrreq'},'*'); window.top.postMessage({ms:'attn'},'*'); }catch(e){} loadRequests(); if(typeof loadAll==='function') loadAll(); else location.reload(); } else { m.style.color='#ff8f85'; m.textContent=(j&&j.error)||'ошибка'; } })
             .catch(function(){ m.style.color='#ff8f85'; m.textContent='нет связи'; }); }
         [].forEach.call(box.querySelectorAll('.rqOk'),function(b){ b.onclick=function(){ dec(b.getAttribute('data-id'),1); }; });
         [].forEach.call(box.querySelectorAll('.rqNo'),function(b){ b.onclick=function(){ dec(b.getAttribute('data-id'),0); }; });
@@ -812,6 +812,7 @@
           document.getElementById('emptyHint').style.display = ws.length? 'none':'block';
           recalcWages();
           updateCount();
+          if(msgEl.textContent==='Загрузка…') setMsg('');   // список загружен — надпись не должна висеть
         })
         .catch(function(e){ setMsg('Ошибка загрузки: '+(e&&e.message||e)); });
       });

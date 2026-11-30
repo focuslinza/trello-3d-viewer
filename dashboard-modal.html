@@ -1251,7 +1251,7 @@
   function hrPaintNav(ov){
     var nav=ov.querySelector('#hrNav'); if(!nav) return;
     nav.innerHTML=hrItems().map(function(x){ var on=ov.__cur===x[0];
-      return '<button type="button" data-hr="'+x[0]+'" style="display:block;width:100%;text-align:left;padding:10px 12px;margin-bottom:6px;border-radius:9px;cursor:pointer;font:inherit;font-weight:'+(on?'700':'500')+';border:1px solid '+(on?'#4f7cff':'var(--line)')+';background:'+(on?'#2b4a7d':'var(--bg2)')+';color:'+(on?'#fff':'var(--txt)')+'">'+x[1]+(x[0]==='staff'&&HR_REQ?' <span style="color:#f5cd47">('+HR_REQ+')</span>':'')+'</button>'; }).join('');
+      return '<button type="button" data-hr="'+x[0]+'" style="display:block;width:100%;text-align:left;padding:10px 12px;margin-bottom:6px;border-radius:9px;cursor:pointer;font:inherit;font-weight:'+(on?'700':'500')+';border:1px solid '+(on?'#4f7cff':'var(--line)')+';background:'+(on?'#2b4a7d':'var(--bg2)')+';color:'+(on?'#fff':'var(--txt)')+'">'+x[1]+(x[0]==='staff'&&HR_REQ?' <span style="color:#ff5a4f;font-weight:700">('+HR_REQ+')</span>':'')+'</button>'; }).join('');
     [].forEach.call(nav.querySelectorAll('[data-hr]'),function(b){ b.onclick=function(){ hrGo(ov,b.getAttribute('data-hr')); }; });
   }
   function hrGo(ov,key){
@@ -1267,6 +1267,9 @@
     document.body.appendChild(ov);
     var first=hrItems()[0]; if(first) hrGo(ov,first[0]);
   }
+  // заявку одобрили или отклонили в «Сотрудниках» — число на вкладке обновляется сразу, а не остаётся висеть (жалоба 30.11.2026)
+  window.addEventListener('message',function(ev){ var d=ev.data||{}; if(d.ms==='hrreq'){ try{ reqCount(); }catch(e){} try{ window.parent.postMessage({ms:'attn'},'*'); }catch(e){} } });
+  setInterval(function(){ try{ reqCount(); }catch(e){} },45000);
   window.addEventListener('message',function(ev){ var d=ev.data||{}; if(d.ms!=='hrcan') return; HR_CAN=d.v?1:0; var ov=document.getElementById('hrOverlay'); if(ov) hrPaintNav(ov); });
   // РАЗДЕЛ «АНАЛИТИКА» (решение Асхата, 26.11.2026): слева вертикальные кнопки, первой открывается аналитика продаж.
   function anItems(){ return [['sales','Аналитика продаж','./sales-board-modal.html?embed=1&only=an'],['prod','Аналитика производства','./analytics-modal.html?embed=1&kind=prod'],['supply','Аналитика снабжения','./analytics-modal.html?embed=1&kind=supply']]; }
@@ -1452,7 +1455,8 @@
     bossTok().then(function(tk){ return fetch(WORKER+'/auth-requests?token='+encodeURIComponent(tk)).then(function(r){return r.json();}); })
       .then(function(j){ var n=(j&&j.ok&&j.requests)?j.requests.length:0;
         // счётчик новых заявок — на вкладке «Сотрудники» (заявки теперь там)
-        HR_REQ=n; var wb=document.getElementById('hrTab'); if(wb){ wb.textContent='HR'+(n?' ('+n+')':''); wb.style.color=n?'#f5cd47':''; } var ho=document.getElementById('hrOverlay'); if(ho) hrPaintNav(ho); }).catch(function(){});
+        // красный — цвет уведомления (решение Асхата, 30.11.2026): само «HR» не перекрашиваем, красные только скобки с числом
+        HR_REQ=n; var wb=document.getElementById('hrTab'); if(wb){ wb.style.color=''; wb.innerHTML='HR'+(n?' <span style="color:#ff5a4f;font-weight:700">('+n+')</span>':''); } var ho=document.getElementById('hrOverlay'); if(ho) hrPaintNav(ho); }).catch(function(){});
   }
   document.getElementById('reqBtn').onclick=function(){
     var body=secPage('🔑 Заявки на вход');
