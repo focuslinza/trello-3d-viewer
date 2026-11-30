@@ -48,6 +48,7 @@
     .cutc{flex:0 0 auto;display:inline-flex;align-items:center;gap:4px;font-size:11.5px;color:#626f86;cursor:pointer;white-space:nowrap;padding:2px 6px;border:1px solid #cfd6e0;border-radius:7px;background:#fff}
     .cutc{font:inherit;font-size:12px;padding:5px 9px;min-height:28px;touch-action:manipulation;-webkit-tap-highlight-color:transparent;user-select:none}
     .cutc.wait{opacity:.75}
+    .cutc.ro{cursor:default;opacity:.8}
     .cutc.on{color:#0f7a43;border-color:#9ad8b3;background:#e3f6ea;font-weight:700}
     .row.cutdone .name span:last-child{color:#0f7a43}
     .item:nth-of-type(even){background:rgba(31,108,232,.035)}
@@ -472,11 +473,12 @@
     //  • кнопка перекрашивается сразу, не дожидаясь сервера (CUT_WANT — что человек только что выбрал);
     //  • запись на сервер повторяется до трёх раз; фоновое обновление не может затереть только что поставленную отметку;
     //  • если записать так и не удалось — кнопка возвращается назад и об этом написано.
+    var CUT_CAN=true;   // может ли этот человек отмечать «порезано» (сервер сообщает вместе с отметками)
     var CUT_WANT={}, CUT_SEQ=0;   // CUT_SEQ растёт при каждом нажатии и каждой записи: ответ фонового обновления, начатого раньше, отбрасывается
     function cutOf(id){ return (id in CUT_WANT) ? (CUT_WANT[id] ? (CUT[id]||{by:'',at:''}) : null) : (CUT[id]||null); }
     function paintCutBtn(b, row){
       var id=b.getAttribute('data-cut'), cu=cutOf(id), wait=(id in CUT_WANT);
-      b.className='cutc'+(cu?' on':'')+(wait?' wait':'');
+      b.className='cutc'+(cu?' on':'')+(wait?' wait':'')+(CUT_CAN?'':' ro');
       b.textContent=(cu?'✓ порезано':'☐ порезать');
       b.title=cu?('Порезано'+(cu.by?': '+cu.by:'')+(cu.at?', '+String(cu.at).slice(0,16).replace('T',' '):'')+'. Нажмите ещё раз, если отметили по ошибке.'):'Нажмите, когда деталь порезана';
       row=row||b.closest('.row'); if(row) row.classList.toggle('cutdone', !!cu);
@@ -494,6 +496,7 @@
     }
     function cutToggle(id){
       if(!CARD_ID||!id) return;
+      if(!CUT_CAN){ setMsg('Отмечать «порезано» может оператор лазера, инженер или директор.'); return; }
       var on=!cutOf(id); CUT_WANT[id]=on; CUT_SEQ++; paintCutAll(); setMsg('');
       var my=on;
       cutSend(id, on, 1).then(function(j){
@@ -519,13 +522,13 @@
       // запасной путь: клавиатура и браузеры без pointer-событий
       document.addEventListener('click', function(e){ var b=e.target&&e.target.closest&&e.target.closest('[data-cut]'); if(!b) return; e.preventDefault(); fire(b.getAttribute('data-cut')); }, true);
     })();
-    function loadCut(cardId){ var sq=CUT_SEQ; return fetch(WORKER+'/file-cut?cardId='+encodeURIComponent(cardId)).then(function(r){ return r.json(); }).then(function(j){ if(sq!==CUT_SEQ) return; if(j&&j.ok) CUT=j.cut||{}; }).catch(function(){}); }
+    function loadCut(cardId){ var sq=CUT_SEQ; return fetch(WORKER+'/file-cut?cardId='+encodeURIComponent(cardId)).then(function(r){ return r.json(); }).then(function(j){ if(j&&j.ok&&j.can!=null) CUT_CAN=!!j.can; if(sq!==CUT_SEQ) return; if(j&&j.ok) CUT=j.cut||{}; }).catch(function(){}); }
     // ПЕРВЫЙ ЩЕЛЧОК НЕ ДОЛЖЕН ПРОПАДАТЬ (жалоба 26.11.2026): раздел обновлялся в момент, когда в него щёлкали
     // (первое нажатие даёт ему фокус → обновление → список перерисовывался прямо под курсором, и щелчок по «порезать»
     // уходил в пустоту). Теперь фоновое обновление перерисовывает список, только если данные изменились, и никогда —
     // пока кнопка мыши (или палец) нажата.
     var LAST_SIG='', PDOWN=false, PENDING=false;
-    function dataSig(){ try{ return JSON.stringify([FILES.map(function(a){ return [a.id,a.name]; }), METRICS, CUT, CUT_WANT, ITEMS, CARD_NAME]); }catch(e){ return String(Math.random()); } }
+    function dataSig(){ try{ return JSON.stringify([FILES.map(function(a){ return [a.id,a.name]; }), METRICS, CUT, CUT_WANT, CUT_CAN, ITEMS, CARD_NAME]); }catch(e){ return String(Math.random()); } }
     function drawBg(){
       var sg=dataSig(); if(sg===LAST_SIG && document.getElementById('list').children.length) return;
       if(PDOWN){ PENDING=true; return; }
