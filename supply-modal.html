@@ -1282,15 +1282,17 @@
     }
 
     var METAL_OK=false;   // вкладку металла показываем, только когда сервер подтвердил право (30.11.2026)
-    var METAL_ATTN=0, METAL_F={};   // METAL_F — какие колонки показывать в таблице металла (пусто = все)
+    var METAL_ATTN=0, METAL_F={'от':1};   // по умолчанию открыт «Отстойник» (решение Асхата, 30.11.2026): снабженец первым делом смотрит заказы, ждущие проверки материала   // METAL_F — какие колонки показывать в таблице металла (пусто = все)
     // сколько строк требуют внимания — для сияния вкладки; спрашиваем один раз при открытии «Снабжения»
     (function(){ var tk=''; try{ tk=localStorage.getItem('ms_board_token')||''; }catch(e){}
       fetch(WORKER+'/material-need',{ credentials:'include', headers:{'X-MS-Token':tk} }).then(function(r){ return r.json(); }).then(function(j){ if(j&&j.ok&&(!METAL_OK||(+j.attn||0)!==METAL_ATTN)){ METAL_OK=true; METAL_ATTN=+j.attn||0; try{ render(); }catch(e){} } }).catch(function(){}); })();
-    function loadMetal(){
-      var box=document.getElementById('metalBox'); if(!box) return;
+    function loadMetal(bg){
+      var box=document.getElementById('metalBox'); if(!box) return; loadMetal.__bg=!!bg;
       var tk=''; try{ tk=localStorage.getItem('ms_board_token')||''; }catch(e){}
-      fetch(WORKER+'/material-need',{ credentials:'include', headers:{'X-MS-Token':tk} }).then(function(r){ return r.json(); }).then(function(j){
+      fetch(WORKER+'/material-need?t='+Date.now(),{ credentials:'include', cache:'no-store', headers:{'X-MS-Token':tk} }).then(function(r){ return r.json(); }).then(function(j){
         box=document.getElementById('metalBox'); if(!box) return;
+        // идёт фоновое обновление, а человек в этот миг печатает остаток или смотрит раскрой — не перерисовываем под руками
+        if(loadMetal.__bg){ var ae=document.activeElement; if((ae&&ae.getAttribute&&ae.getAttribute('data-hv')!=null)||document.getElementById('nestOv')) return; }
         if(!j||j.error){ box.textContent=(j&&j.error)||'Не удалось загрузить'; return; }
         box.className='';
         if((+j.attn||0)!==METAL_ATTN){ METAL_ATTN=+j.attn||0; render(); return; }
@@ -1324,7 +1326,7 @@
           h+='<tr style="border-top:1px solid var(--line);vertical-align:top"><td style="padding:7px 8px;max-width:260px">'+nums+'</td><td style="padding:7px 8px">'+esc(x.title)+'</td><td style="padding:7px 8px;text-align:right;white-space:nowrap">'+all+'</td><td style="padding:7px 8px;text-align:right;white-space:nowrap">'+paid+'</td>'+
             '<td style="padding:7px 8px;text-align:right;white-space:nowrap">'+hv+'</td><td style="padding:7px 8px;text-align:right;white-space:nowrap">'+buy+'</td><td style="padding:5px 8px;text-align:center">'+nestThumb(x,i)+'</td></tr>';
         });
-        h+='</tbody></table>'+(shown?'':'<div class="muted" style="padding:10px 2px">В выбранных колонках заказов с материалом нет.</div>')+(fOn?'<div class="muted" style="margin-top:8px">Включён фильтр: «Понадобится» и «Докупить» посчитаны только по показанным заказам.</div>':'')+'<div class="muted" style="margin-top:8px">Перед номером — колонка, где стоит карточка: <b>пр</b> — в производстве (оплачен, красная рамка), <b>жо</b> — ждём оплату, <b>сг</b> — согласование, <b>рс</b> — расчёт сделан. <b>✂ 3/5</b> — порезано 3 чертежа из 5, часть металла уже израсходована. Нажмите на номер, чтобы открыть карточку. <b style="color:#b65c02">без чертежей</b> — по этому металлу в заказе нет посчитанных чертежей, листы прикинуты по площади: проверьте, не забыли ли загрузить чертежи.</div>';
+        h+='</tbody></table>'+(shown?'':'<div class="muted" style="padding:10px 2px">'+(Object.keys(METAL_F).join()==='от'?'В «Отстойнике» сейчас нет заказов, которым нужен металл. Нажмите «Все» или другую колонку, чтобы посмотреть остальные.':'В выбранных колонках заказов с материалом нет.')+'</div>')+(fOn?'<div class="muted" style="margin-top:8px">Включён фильтр: «Понадобится» и «Докупить» посчитаны только по показанным заказам.</div>':'')+'<div class="muted" style="margin-top:8px">Перед номером — колонка, где стоит карточка: <b>пр</b> — в производстве (оплачен, красная рамка), <b>жо</b> — ждём оплату, <b>сг</b> — согласование, <b>рс</b> — расчёт сделан. <b>✂ 3/5</b> — порезано 3 чертежа из 5, часть металла уже израсходована. Нажмите на номер, чтобы открыть карточку. <b style="color:#b65c02">без чертежей</b> — по этому металлу в заказе нет посчитанных чертежей, листы прикинуты по площади: проверьте, не забыли ли загрузить чертежи.</div>';
         box.innerHTML=h;
         [].forEach.call(box.querySelectorAll('[data-mf]'),function(a){ a.onclick=function(e){ e.preventDefault(); var k=a.getAttribute('data-mf'); if(!k) METAL_F={}; else if(METAL_F[k]) delete METAL_F[k]; else METAL_F[k]=1; loadMetal(); }; });
         [].forEach.call(box.querySelectorAll('[data-nest]'),function(a){ a.onclick=function(e){ e.preventDefault(); openNest(j.items[+a.getAttribute('data-nest')],tk); }; });
@@ -1373,6 +1375,22 @@
         [].forEach.call(body.querySelectorAll('[data-noc]'),function(a){ a.onclick=function(e){ e.preventDefault(); try{ window.top.postMessage({ ms:'card', id:a.getAttribute('data-noc') },'*'); }catch(err){} }; });
       }).catch(function(e){ var b=document.getElementById('nestBody'); if(b) b.textContent='Нет связи: '+(e&&e.message||e); });
     }
+    // ДАННЫЕ ОБНОВЛЯЮТСЯ САМИ (решение Асхата, 30.11.2026): таблица металла перечитывается при открытии, каждые 30 секунд,
+    // при возврате в окно и когда на доске что-то изменилось — кнопку «Обновить» нажимать не нужно
+    setInterval(function(){ if(TAB==='metal'&&!document.hidden) loadMetal(true); },30000);
+    window.addEventListener('focus',function(){ if(TAB==='metal') loadMetal(true); });
+    document.addEventListener('visibilitychange',function(){ if(!document.hidden&&TAB==='metal') loadMetal(true); });
+    window.addEventListener('message',function(ev){ var d=ev&&ev.data; if(d&&(d.ms==='refresh'||d.ms==='changed')){ if(TAB==='metal') loadMetal(true); else reqRefresh(); } });
+    // «Заявки» тоже перечитываются сами — но не под руками: пока открыто окно заявки или человек печатает, не трогаем
+    function reqRefresh(){
+      if(TAB!=='req'||document.hidden) return;
+      var ae=document.activeElement; if(ae&&/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) return;
+      if([].some.call(document.querySelectorAll('.ovl'),function(o){ return o.style.display!=='none'; })) return;
+      try{ loadAll(); }catch(e){}
+    }
+    setInterval(reqRefresh,60000);
+    window.addEventListener('focus',reqRefresh);
+    document.addEventListener('visibilitychange',reqRefresh);
     function render(){
       var app=document.getElementById('app');
       var h='';
