@@ -130,7 +130,7 @@
     function fmtDate(d){ return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate()); }
     var RANGE={ from: fmtDate(new Date(now.getFullYear(), now.getMonth(), 1)), to: fmtDate(now), preset:'month' };
     var ROWS=[], TOTALS={}, FILTER='', ONLY_OPEN=false;
-    var WIDE_RESULTS=null, WIDE_QUERY='', WIDE_TIMER=null;
+    var WIDE_RESULTS=null, WIDE_QUERY='', WIDE_TIMER=null, WIDE_FAILED=false;
     var VIEW='orders'; // orders | invoices | payroll | repairs
     // просмотр счёта в поп-апе (iframe поверх бухгалтерии)
     function openInvView(qs){
@@ -620,6 +620,9 @@
         if(FILTER && FILTER.trim().length>=2){
           if(WIDE_RESULTS===null){
             h+='<div class="muted" style="margin-top:8px">Ищу по всей базе, вне периода…</div>';
+          } else if(WIDE_FAILED){
+            // ПОИСК НЕ СРАБОТАЛ (30.11.2026, одобрено Асхатом, №9): не выдаём сбой за «ничего не нашлось»
+            h+='<div style="margin-top:8px;color:#f87168">Поиск по всей базе не удался — попробуйте ещё раз. <a href="#" class="wretry" style="color:#579dff">Повторить поиск</a></div>';
           } else if(!WIDE_RESULTS.length){
             h+='<div class="muted" style="margin-top:8px">По всей базе тоже ничего не нашлось.</div>';
           } else {
@@ -644,7 +647,7 @@
             });
             h+='</tbody></table>';
           }
-        } else WIDE_RESULTS=null;
+        } else { WIDE_RESULTS=null; WIDE_FAILED=false; }
       }
       else{
         // строка-состояние всегда на месте (пустая, если фильтров нет) — таблица не прыгает
@@ -1098,6 +1101,29 @@
         var el=document.getElementById('q');
         if(el && was){ if(el.value!==FILTER) el.value=FILTER; el.focus(); try{ el.setSelectionRange(st==null?el.value.length:Math.min(st,el.value.length), en==null?el.value.length:Math.min(en,el.value.length)); }catch(e){} }
       }
+      // ПОИСК ПО ВСЕЙ БАЗЕ. Сбой (ошибка сервера, нет связи, непонятный ответ) — отдельная
+      // надпись «не удался», а не «ничего не нашлось» (30.11.2026, одобрено Асхатом, №9).
+      // Ошибку сервера с её текстом в журнал пишет общая прослойка (config.js).
+      function wideSearch(query){
+        WIDE_QUERY=query; WIDE_FAILED=false;
+        var st=0;
+        fetch(WORKER+'/calc-search?q='+encodeURIComponent(query)).then(function(r){ st=r.status; return r.json(); }).then(function(j){
+          if(WIDE_QUERY!==query) return;   // пока ждали ответ, ввод уже изменился
+          if(!j || !j.ok || !Array.isArray(j.rows)){
+            WIDE_FAILED=true; WIDE_RESULTS=[];
+            if(st<500 && window.__msCfgReport) window.__msCfgReport('error','buh: поиск по всей базе не удался (HTTP '+st+')', String(j&&j.error||'').slice(0,180));
+          } else WIDE_RESULTS=j.rows;
+          renderKeepQ();
+        }).catch(function(e){
+          if(WIDE_QUERY!==query) return;
+          WIDE_FAILED=true; WIDE_RESULTS=[];
+          if(st && st<500 && window.__msCfgReport) window.__msCfgReport('error','buh: поиск по всей базе — непонятный ответ (HTTP '+st+')', String(e&&e.message||e).slice(0,180));
+          renderKeepQ();
+        });
+      }
+      [].forEach.call(document.querySelectorAll('.wretry'), function(b){
+        b.onclick=function(ev){ ev.preventDefault(); var qq=(FILTER||'').trim(); if(qq.length<2) return; WIDE_RESULTS=null; WIDE_FAILED=false; renderKeepQ(); wideSearch(qq); };
+      });
       var q=document.getElementById('q');
       if(q) q.oninput=function(){
         // перерисовка не на каждую букву, а через 0,2 с после последней
@@ -1105,15 +1131,9 @@
         window.__qT=setTimeout(renderKeepQ, 200);
         clearTimeout(WIDE_TIMER);
         var query=FILTER.trim();
-        if(query.length<2){ WIDE_RESULTS=null; return; }
-        WIDE_TIMER=setTimeout(function(){
-          WIDE_QUERY=query;
-          fetch(WORKER+'/calc-search?q='+encodeURIComponent(query)).then(function(r){return r.json();}).then(function(j){
-            if(WIDE_QUERY!==query) return;   // пока ждали ответ, ввод уже изменился
-            WIDE_RESULTS=(j&&j.rows)||[];
-            renderKeepQ();
-          }).catch(function(){});
-        },350);
+        if(WIDE_FAILED){ WIDE_FAILED=false; WIDE_RESULTS=null; }   // новый ввод — прежняя надпись о сбое уже не к месту
+        if(query.length<2){ WIDE_RESULTS=null; WIDE_FAILED=false; return; }
+        WIDE_TIMER=setTimeout(function(){ wideSearch(query); },350);
       };
       [].forEach.call(document.querySelectorAll('.ounhide'), function(b){
         b.onclick=function(){
