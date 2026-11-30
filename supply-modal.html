@@ -1296,12 +1296,12 @@
         if((+j.attn||0)!==METAL_ATTN){ METAL_ATTN=+j.attn||0; render(); return; }
         var h='<h3 style="margin:0 0 4px">Потенциальная потребность по металлу</h3>'+
           '<div style="border:1px solid #8a6d1f;background:rgba(232,192,125,.14);border-radius:8px;padding:8px 12px;margin:6px 0 10px;font-size:13px;line-height:1.45"><b>Это потребность, а не список покупок.</b> Сначала проверьте, что лежит в цехе, и впишите в столбец «Есть в цехе». Покупать нужно только то, что в столбце «Докупить».</div>'+
-          '<div class="muted" style="margin-bottom:10px;line-height:1.45">Заказы, которые ещё не порезаны: карточки из «Расчет сделан», «Согласования», «Ждем оплату» и «В производстве», у которых порезаны не все чертежи, — '+j.cards+' заказ. '+
+          '<div class="muted" style="margin-bottom:10px;line-height:1.45">Заказы, которые ещё не порезаны: карточки из «Ждем оплату», «Отстойника» и «В производстве», у которых порезаны не все чертежи, — '+j.cards+' заказ. '+
           'Листовой металл берётся из чертежей — из того, что посчитано у файлов кнопкой «Открыть / Расчёт»; калькулятор на него не влияет. Детали раскладываются на лист по габаритам (картинка в столбце «Раскрой»). Где чертежей нет — площадь из калькулятора + запас на отходы '+j.waste+'%, с пометкой «без чертежей». Трубы и профиль — из калькулятора. Точный раскрой делает резчик. «Уже оплачено» — заказы в производстве, их закрывают в первую очередь; остальные клиент ещё может не оплатить.</div>';
         if(!(j.items||[]).length){ box.innerHTML=h+'<div class="muted">Сейчас заказов с материалом в расчёте нет.</div>'; return; }
         var th='padding:6px 8px', un=function(x){ return x.sheet?' л.':(x.unit?' '+esc(x.unit):''); }, nf=function(v){ return String(v).replace('.',','); };
         // ФИЛЬТР ПО КОЛОНКАМ (решение Асхата, 27.11.2026): например только заказы в производстве; числа пересчитываются под выбранное
-        var FL=[['от','Отстойник'],['пр','В производстве'],['жо','Ждем оплату'],['сг','Согласование'],['рс','Расчет сделан']], fOn=Object.keys(METAL_F).length>0, cnt={};
+        var FL=[['от','Отстойник'],['пр','В производстве'],['жо','Ждем оплату']], fOn=Object.keys(METAL_F).length>0, cnt={};
         j.items.forEach(function(x){ x.cards.forEach(function(c){ (cnt[c.col]=cnt[c.col]||{})[c.id]=1; }); });
         var chip=function(k,t,on){ return '<a href="#" data-mf="'+k+'" style="display:inline-block;margin:0 6px 6px 0;padding:5px 11px;border-radius:8px;text-decoration:none;font-size:13px;border:1px solid '+(on?'var(--blue,#4f7cff)':'var(--line)')+';background:'+(on?'rgba(79,124,255,.16)':'transparent')+';color:inherit;font-weight:'+(on?'700':'500')+'">'+t+'</a>'; };
         h+='<div style="margin:0 0 6px"><span class="muted" style="margin-right:8px">Показать заказы:</span>'+chip('','Все',!fOn)+FL.map(function(f){ return chip(f[0],f[1]+' · '+Object.keys(cnt[f[0]]||{}).length,!!METAL_F[f[0]]); }).join('')+'</div>';
