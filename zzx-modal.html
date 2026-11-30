@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Просмотр .zzx</title>
   <script src="https://p.trellocdn.com/power-up.min.js"></script>
+  <script src="./calc-engine.js?v=24"></script>
   <script src="./config.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/fflate@0.8.2/umd/index.js"></script>
   <style>
@@ -120,6 +121,9 @@
     html+='</div></div>';
 
     html+='<div class="sec"><h3>\u0420\u0430\u0441\u0447\u0451\u0442 \u0434\u043b\u044f \u043a\u0430\u043b\u044c\u043a\u0443\u043b\u044f\u0442\u043e\u0440\u0430 (\u0440\u0435\u0437\u043a\u0430 \u0442\u0440\u0443\u0431\u044b)</h3>';
+    // МЕТАЛЛ ТРУБЫ (решение Асхата, 30.11.2026): по нему труба попадает в «Потенциальную потребность по металлу» прямо из файла
+    html+='<div class="fld" style="margin-bottom:10px"><label>Металл (труба / профиль) — для потребности по металлу</label><select id="tubeMat" style="width:100%;max-width:520px;padding:8px;font:inherit"></select><div id="tubeMatHint" class="hint" style="margin-top:4px"></div></div>';
+    html+='<div class="fld" style="margin-bottom:10px"><label>Длина заготовки на 1 деталь, мм</label><input type="number" id="tubeLen" min="0" step="1" value="'+(STATE.length||'')+'" style="max-width:160px"><div class="hint" style="margin-top:4px">Сколько трубы уходит на одну деталь. Определена по файлу — поправьте, если неверно.</div></div>';
     html+='<div class="row">';
     html+='<div class="fld"><label>\u0414\u043b\u0438\u043d\u0430 \u0440\u0435\u0437\u0430 \u043d\u0430 1 \u0434\u0435\u0442\u0430\u043b\u044c, \u043c</label><input type="number" id="cutLen" min="0" step="0.001" value="'+(STATE.cutLenM!=null?STATE.cutLenM:'')+'"></div>';
     html+='<div class="fld"><label>\u041a\u043e\u043b\u0438\u0447\u0435\u0441\u0442\u0432\u043e, \u0448\u0442</label><input type="number" id="qty" min="1" step="1" value="'+(STATE.qty||1)+'"></div>';
@@ -130,16 +134,52 @@
     html+='</div>';
 
     document.getElementById('app').innerHTML=html;
+    fillTubeMat();
     document.getElementById('cutLen').addEventListener('input', onCalc);
     document.getElementById('qty').addEventListener('input', onCalc);
     document.getElementById('thick').addEventListener('input', onCalc);
     onCalc();
   }
 
+  // список металла: всё из номенклатуры, что не лист (трубы, профиль, уголок, круг…)
+  function tubeMatList(){
+    var MAT=(window.CALC&&window.CALC.MAT)||{}, out=[];
+    Object.keys(MAT).forEach(function(code){ var m=MAT[code]; if(!m||m.hidden) return; var sec=String(m.sec||'');
+      var isSheet = sec.indexOf('ЛИСТ')===0 ? true : (m.custom ? (m.sheet===true ? true : (m.sheet===false ? false : !/(труб|проф|уголок|уголк|швелл|кругляк|пруток|арматур|полос)/.test((String(m.lbl||'')+' '+sec).toLowerCase()))) : false);
+      if(isSheet) return; out.push({ code:code, sec:sec, lbl:String(m.lbl||''), spec:String(m.spec||'') }); });
+    return out;
+  }
+  function tubeGuess(list){
+    // подсказка по файлу: сечение и толщина из самой трубы, марка — из имени файла (nerzh/304 → нерж, chern → черн)
+    var d=STATE.dims||{}, th=String(STATE.thick||'').replace('.',','), fn=String(ctx.fileName||'').toLowerCase();
+    var grade=/430/.test(fn)?'430':/nerzh|304|нерж/.test(fn)?'304':/chern|черн/.test(fn)?'черн':/ocink|оцинк/.test(fn)?'оцинк':'';
+    var best=null, bs=0, tie=false;
+    list.forEach(function(x){ var hay=(x.sec+' '+x.lbl+' '+x.spec).toLowerCase().replace(/\./g,','), sc=0;
+      if(d.w && new RegExp('(^|[^0-9])'+d.w+'\\*'+d.h+'\\*'+th+'([^0-9,]|$)').test(hay)) sc+=4; else if(d.w && new RegExp('(^|[^0-9])'+d.w+'\\*'+th+'([^0-9,]|$)').test(hay)) sc+=2;
+      if(grade && hay.indexOf(grade)>=0) sc+=2;
+      if(sc>bs){ bs=sc; best=x; tie=false; } else if(sc===bs && sc>0) tie=true; });
+    return (bs>=4 && !tie) ? best : null;
+  }
+  function fillTubeMat(){
+    var sel=document.getElementById('tubeMat'); if(!sel) return; var list=tubeMatList(), keep=STATE.matCode||'';
+    sel.innerHTML='<option value="">— выберите металл —</option>'; var groups={}, order=[];
+    list.forEach(function(x){ if(!groups[x.sec]){ groups[x.sec]=[]; order.push(x.sec); } groups[x.sec].push(x); });
+    order.forEach(function(sec){ var og=document.createElement('optgroup'); og.label=sec||'Прочее';
+      groups[sec].forEach(function(x){ var o=document.createElement('option'); o.value=x.code; o.textContent=x.lbl+(x.spec?'  ['+x.spec.trim()+']':''); o.setAttribute('data-name',(sec+' '+x.lbl).trim()); og.appendChild(o); });
+      sel.appendChild(og); });
+    var hint=document.getElementById('tubeMatHint');
+    if(keep && sel.querySelector('option[value="'+keep+'"]')) sel.value=keep;
+    else if(!keep){ var g=tubeGuess(list); if(g){ sel.value=g.code; STATE.matGuessed=true; } }
+    var upd=function(){ STATE.matCode=sel.value||''; var o=sel.options[sel.selectedIndex]; STATE.matName=(o&&o.getAttribute('data-name'))||'';
+      hint.style.color=sel.value?'':'#c9372c';
+      hint.textContent=sel.value ? (STATE.matGuessed?'Подобрано по сечению и имени файла — проверьте и сохраните.':'') : 'Металл не выбран — эта труба не попадёт в потребность по металлу из файла.'; };
+    sel.onchange=function(){ STATE.matGuessed=false; upd(); }; upd();
+  }
   function readInputs(){
     STATE.cutLenM = parseFloat(document.getElementById('cutLen').value)||0;
     STATE.qty = Math.max(1, parseInt(document.getElementById('qty').value,10)||1);
     var th=parseFloat(document.getElementById('thick').value); if(th>0) STATE.thick=th;
+    var tl=document.getElementById('tubeLen'); if(tl){ var tv=parseFloat(tl.value); STATE.length=(tv>0)?tv:null; }
   }
   function onCalc(){
     readInputs();
@@ -155,7 +195,7 @@
     readInputs();
     if(!(STATE.cutLenM>0)) return;
     var btn=document.getElementById('save'); btn.disabled=true; document.getElementById('msg').textContent='\u0421\u043e\u0445\u0440\u0430\u043d\u0435\u043d\u0438\u0435\u2026';
-    var rec={ fileName:ctx.fileName, tube:true, cutLenM:STATE.cutLenM, thicknessMm:STATE.thick||null, quantity:STATE.qty, section:STATE.section, tubeLenMm:STATE.length, secClass:STATE.secClass, savedAt:Date.now() };
+    var rec={ fileName:ctx.fileName, tube:true, cutLenM:STATE.cutLenM, thicknessMm:STATE.thick||null, quantity:STATE.qty, section:STATE.section, tubeLenMm:STATE.length, secClass:STATE.secClass, materialCode:STATE.matCode||null, material:STATE.matName||null, savedAt:Date.now() };
     var attKey = ctx.attId || ('zzx:'+ctx.fileName);
     fetch(WORKER+'/dxf-save',{ method:'POST', headers:{'Content-Type':'application/json'},
       body: JSON.stringify({ cardId: ctx.cardId, attachmentId: attKey, rec: rec })
@@ -179,7 +219,7 @@
 
   function loadSaved(){
     function apply(rec){
-      if(rec){ if(rec.cutLenM) STATE.cutLenM=rec.cutLenM; if(rec.quantity) STATE.qty=rec.quantity; if(rec.thicknessMm) STATE.thick=rec.thicknessMm; return true; }
+      if(rec){ if(rec.cutLenM) STATE.cutLenM=rec.cutLenM; if(rec.quantity) STATE.qty=rec.quantity; if(rec.thicknessMm) STATE.thick=rec.thicknessMm; if(rec.materialCode) STATE.matCode=rec.materialCode; if(+rec.tubeLenMm>0) STATE.length=+rec.tubeLenMm; return true; }
       return false;
     }
     return fetch(WORKER+'/dxf-get?cardId='+encodeURIComponent(ctx.cardId||''))
@@ -207,6 +247,9 @@
   }
 
   document.getElementById('save').onclick=save;
+  // номенклатура снабженца (свои позиции труб и профиля) — как в окне DXF
+  (function(){ if(!window.CALC||!window.CALC.applyCustom) return;
+    fetch(WORKER+'/pricing-get').then(function(r){ return r.json(); }).then(function(j){ if(!j||!j.ok||!j.pricing) return; window.PRICING=j.pricing; window.CALC.applyCustom(); fillTubeMat(); }).catch(function(){}); })();
 
   loadContext().then(function(){
     // своя база: файл находится по номеру вложения; ссылка Trello больше не обязательна (20.11.2026)
