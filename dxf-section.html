@@ -46,7 +46,8 @@
     .ino{flex:0 0 auto;min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:#1f6ce8;color:#fff;font-weight:700;font-size:12.5px;line-height:22px;text-align:center}
     .fno{flex:0 0 auto;min-width:30px;font-size:12px;font-weight:700;color:#626f86;font-variant-numeric:tabular-nums}
     .cutc{flex:0 0 auto;display:inline-flex;align-items:center;gap:4px;font-size:11.5px;color:#626f86;cursor:pointer;white-space:nowrap;padding:2px 6px;border:1px solid #cfd6e0;border-radius:7px;background:#fff}
-    .cutc input{width:16px;height:16px;margin:0;cursor:pointer}
+    .cutc{font:inherit;font-size:12px;padding:5px 9px;min-height:28px;touch-action:manipulation;-webkit-tap-highlight-color:transparent;user-select:none}
+    .cutc.wait{opacity:.75}
     .cutc.on{color:#0f7a43;border-color:#9ad8b3;background:#e3f6ea;font-weight:700}
     .row.cutdone .name span:last-child{color:#0f7a43}
     .item:nth-of-type(even){background:rgba(31,108,232,.035)}
@@ -284,24 +285,11 @@
       var dl=document.createElement('a'); dl.className='dlb'; dl.href=dlUrl(att); dl.target='_blank'; dl.rel='noopener'; dl.textContent='⬇'; dl.title='Скачать файл «'+(att.name||fileName)+'»';
       row.appendChild(btn); row.appendChild(dl);
       if (isO){ var sp=document.createElement('span'); sp.className='st'; row.appendChild(sp); } else row.appendChild(statusCell(recFor(att), !!itemOf(att.id)));
-      // «ПОРЕЗАНО» — отметка оператора станка у каждой детали (DXF/ZZX) в изделии, сразу после количества
-      if (!isO && num){
-        var cu=CUT[att.id], lb=document.createElement('label'); lb.className='cutc'+(cu?' on':'');
-        var cc=document.createElement('input'); cc.type='checkbox'; cc.checked=!!cu;
-        lb.title=cu?('Порезано'+(cu.by?': '+cu.by:'')+(cu.at?', '+String(cu.at).slice(0,16).replace('T',' '):'')+'. Снимите галочку, если отметили по ошибке.'):'Отметьте, когда деталь порезана';
-        lb.appendChild(cc); lb.appendChild(document.createTextNode(cu?'порезано':'порезать'));
-        if (cu) row.classList.add('cutdone');
-        cc.addEventListener('change', function(){
-          var on=cc.checked; cc.disabled=true;
-          // keepalive — отметка дойдёт до сервера, даже если карточку закрыли сразу после щелчка;
-          // CUT_VER/CUT_BUSY — фоновое обновление не затрёт только что поставленную отметку старыми данными
-          CUT_BUSY++; CUT_VER++;
-          fetch(WORKER+'/file-cut', { method:'POST', keepalive:true, headers:{'Content-Type':'application/json'}, body: JSON.stringify({ cardId: CARD_ID, attachmentId: att.id, cut: on?1:0 }) })
-            .then(function(r){ return r.json(); })
-            .then(function(j){ CUT_BUSY--; CUT_VER++; if(!j||!j.ok) throw new Error((j&&j.error)||'не сохранено'); CUT=j.cut||{}; draw(); })
-            .catch(function(e){ if(CUT_BUSY>0) CUT_BUSY--; cc.disabled=false; cc.checked=!on; setMsg('Не удалось отметить: '+(e&&e.message||'')); });
-        });
-        row.appendChild(lb);
+      // «ПОРЕЗАНО» — кнопка у КАЖДОГО чертежа DXF/ZZX, в изделии он или нет (решение Асхата, 30.11.2026:
+      // у файлов без изделия отметки не было вовсе, и потребность по металлу нельзя было держать актуальной)
+      if (!isO){
+        var cb2=document.createElement('button'); cb2.type='button'; cb2.className='cutc'; cb2.setAttribute('data-cut', att.id);
+        row.appendChild(cb2); paintCutBtn(cb2, row);
       }
       var fx=document.createElement('button'); fx.className='fdel'; fx.type='button'; fx.textContent='✕'; fx.title='Удалить файл с карточки (ошибочно загружен)';
       fx.addEventListener('click', function(){
@@ -435,8 +423,8 @@
           if (!mine.length){ var e=document.createElement('div'); e.className='empty'; e.textContent='Нет файлов — нажмите «⬆ Файлы», перетащите файлы сюда или отметьте их галочкой ниже и перенесите.'; box.appendChild(e); }
           mine.forEach(function(att, k){ box.appendChild(fileRow(att,isZzx(att),(idx+1)+'.'+(k+1))); });
           // сколько деталей изделия уже порезано
-          var parts=mine.filter(function(a){ return !isOther(a); }), cutN=parts.filter(function(a){ return CUT[a.id]; }).length;
-          if (parts.length){ var cs=document.createElement('span'); cs.style.cssText='font-size:11.5px;font-weight:700;margin-left:4px;white-space:nowrap;flex:0 0 auto;color:'+(cutN===parts.length?'#0f7a43':'#626f86'); cs.textContent='порезано '+cutN+' из '+parts.length; cs.title='Сколько деталей (DXF и ZZX) этого изделия отмечено порезанными'; h.insertBefore(cs, del); }
+          var parts=mine.filter(function(a){ return !isOther(a); }), cutN=parts.filter(function(a){ return cutOf(a.id); }).length;
+          if (parts.length){ var cs=document.createElement('span'); cs.className='cutcnt'; cs.setAttribute('data-ids', parts.map(function(a){ return a.id; }).join(',')); cs.style.cssText='font-size:11.5px;font-weight:700;margin-left:4px;white-space:nowrap;flex:0 0 auto;color:'+(cutN===parts.length?'#0f7a43':'#626f86'); cs.textContent='порезано '+cutN+' из '+parts.length; cs.title='Сколько деталей (DXF и ZZX) этого изделия отмечено порезанными'; h.insertBefore(cs, del); }
           el.appendChild(box);
         });
         freeBox(el, files.filter(function(a){ return !itemOf(a.id); }), 'Без изделия', false);
@@ -478,14 +466,66 @@
       return saveItems().then(function(){ setMsg('Файлы разложены по изделиям автоматически'); });
     }
 
-    var rendering=false, FOCUS_ITEM=null, UPLOADING=0, CUT={}, CUT_BUSY=0, CUT_VER=0;
-    function loadCut(cardId){ var v=CUT_VER; return fetch(WORKER+'/file-cut?cardId='+encodeURIComponent(cardId)).then(function(r){ return r.json(); }).then(function(j){ if(CUT_BUSY||v!==CUT_VER) return; CUT=(j&&j.cut)||{}; }).catch(function(){}); }
+    var rendering=false, FOCUS_ITEM=null, UPLOADING=0, CUT={};
+    // ОТМЕТКА «ПОРЕЗАНО» С ПЕРВОГО НАЖАТИЯ (решение Асхата, 30.11.2026: «не как раньше, в 2 клика»).
+    //  • нажатие ловим сами по pointerdown/pointerup на всём разделе — оно не теряется, даже если список в этот миг перерисовался;
+    //  • кнопка перекрашивается сразу, не дожидаясь сервера (CUT_WANT — что человек только что выбрал);
+    //  • запись на сервер повторяется до трёх раз; фоновое обновление не может затереть только что поставленную отметку;
+    //  • если записать так и не удалось — кнопка возвращается назад и об этом написано.
+    var CUT_WANT={}, CUT_SEQ=0;   // CUT_SEQ растёт при каждом нажатии и каждой записи: ответ фонового обновления, начатого раньше, отбрасывается
+    function cutOf(id){ return (id in CUT_WANT) ? (CUT_WANT[id] ? (CUT[id]||{by:'',at:''}) : null) : (CUT[id]||null); }
+    function paintCutBtn(b, row){
+      var id=b.getAttribute('data-cut'), cu=cutOf(id), wait=(id in CUT_WANT);
+      b.className='cutc'+(cu?' on':'')+(wait?' wait':'');
+      b.textContent=(cu?'✓ порезано':'☐ порезать');
+      b.title=cu?('Порезано'+(cu.by?': '+cu.by:'')+(cu.at?', '+String(cu.at).slice(0,16).replace('T',' '):'')+'. Нажмите ещё раз, если отметили по ошибке.'):'Нажмите, когда деталь порезана';
+      row=row||b.closest('.row'); if(row) row.classList.toggle('cutdone', !!cu);
+    }
+    function paintCutAll(){
+      [].forEach.call(document.querySelectorAll('[data-cut]'), function(b){ paintCutBtn(b); });
+      [].forEach.call(document.querySelectorAll('.cutcnt'), function(cs){ var ids=String(cs.getAttribute('data-ids')||'').split(',').filter(Boolean), n=ids.filter(function(i){ return cutOf(i); }).length;
+        cs.textContent='порезано '+n+' из '+ids.length; cs.style.color=(n===ids.length?'#0f7a43':'#626f86'); });
+    }
+    function cutSend(id, on, tryNo){
+      return fetch(WORKER+'/file-cut', { method:'POST', keepalive:true, headers:{'Content-Type':'application/json'}, body: JSON.stringify({ cardId: CARD_ID, attachmentId: id, cut: on?1:0 }) })
+        .then(function(r){ return r.json(); })
+        .then(function(j){ if(!j||!j.ok) throw new Error((j&&j.error)||'не сохранено'); return j; })
+        .catch(function(e){ if(tryNo<3 && !/определить, кто вы/.test(String(e&&e.message||''))) return new Promise(function(res){ setTimeout(res, 600*tryNo); }).then(function(){ return cutSend(id, on, tryNo+1); }); throw e; });
+    }
+    function cutToggle(id){
+      if(!CARD_ID||!id) return;
+      var on=!cutOf(id); CUT_WANT[id]=on; CUT_SEQ++; paintCutAll(); setMsg('');
+      var my=on;
+      cutSend(id, on, 1).then(function(j){
+        if(CUT_WANT[id]!==my) return;            // пока шла запись, нажали ещё раз — действует последнее нажатие
+        delete CUT_WANT[id]; CUT_SEQ++; CUT=j.cut||{}; LAST_SIG=dataSig(); paintCutAll();
+        try{ window.parent.postMessage({ ms:'cut', cardId: CARD_ID },'*'); }catch(e){}
+      }).catch(function(e){
+        if(CUT_WANT[id]!==my) return;
+        delete CUT_WANT[id]; CUT_SEQ++; paintCutAll(); setMsg('Отметка «порезано» не записалась: '+(e&&e.message||'нет связи')+'. Нажмите ещё раз.');
+      });
+    }
+    (function(){
+      var down=null, last=0;
+      function hit(x,y){ var el=document.elementFromPoint(x,y); return el&&el.closest ? el.closest('[data-cut]') : null; }
+      function fire(id){ var now=Date.now(); if(now-last<350) return; last=now; cutToggle(id); }
+      document.addEventListener('pointerdown', function(e){ var b=e.target&&e.target.closest&&e.target.closest('[data-cut]'); down=b?{ id:b.getAttribute('data-cut'), x:e.clientX, y:e.clientY }:null; }, true);
+      document.addEventListener('pointerup', function(e){ var d=down; down=null; if(!d) return;
+        if(Math.abs(e.clientX-d.x)>14||Math.abs(e.clientY-d.y)>14) return;       // палец листал, а не нажимал
+        // список мог перерисовываться ровно в этот миг — тогда кнопки под пальцем на мгновение нет: ждём её до полсекунды
+        var x=e.clientX, y=e.clientY, n=0;
+        (function look(){ var b=hit(x,y); if(b){ if(b.getAttribute('data-cut')===d.id) fire(d.id); return; } if(++n<=6) setTimeout(look,80); })(); }, true);
+      document.addEventListener('pointercancel', function(){ down=null; }, true);
+      // запасной путь: клавиатура и браузеры без pointer-событий
+      document.addEventListener('click', function(e){ var b=e.target&&e.target.closest&&e.target.closest('[data-cut]'); if(!b) return; e.preventDefault(); fire(b.getAttribute('data-cut')); }, true);
+    })();
+    function loadCut(cardId){ var sq=CUT_SEQ; return fetch(WORKER+'/file-cut?cardId='+encodeURIComponent(cardId)).then(function(r){ return r.json(); }).then(function(j){ if(sq!==CUT_SEQ) return; if(j&&j.ok) CUT=j.cut||{}; }).catch(function(){}); }
     // ПЕРВЫЙ ЩЕЛЧОК НЕ ДОЛЖЕН ПРОПАДАТЬ (жалоба 26.11.2026): раздел обновлялся в момент, когда в него щёлкали
     // (первое нажатие даёт ему фокус → обновление → список перерисовывался прямо под курсором, и щелчок по «порезать»
     // уходил в пустоту). Теперь фоновое обновление перерисовывает список, только если данные изменились, и никогда —
     // пока кнопка мыши (или палец) нажата.
     var LAST_SIG='', PDOWN=false, PENDING=false;
-    function dataSig(){ try{ return JSON.stringify([FILES.map(function(a){ return [a.id,a.name]; }), METRICS, CUT, ITEMS, CARD_NAME]); }catch(e){ return String(Math.random()); } }
+    function dataSig(){ try{ return JSON.stringify([FILES.map(function(a){ return [a.id,a.name]; }), METRICS, CUT, CUT_WANT, ITEMS, CARD_NAME]); }catch(e){ return String(Math.random()); } }
     function drawBg(){
       var sg=dataSig(); if(sg===LAST_SIG && document.getElementById('list').children.length) return;
       if(PDOWN){ PENDING=true; return; }
