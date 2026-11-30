@@ -1281,10 +1281,11 @@
       };
     }
 
+    var METAL_OK=false;   // вкладку металла показываем, только когда сервер подтвердил право (30.11.2026)
     var METAL_ATTN=0, METAL_F={};   // METAL_F — какие колонки показывать в таблице металла (пусто = все)
     // сколько строк требуют внимания — для сияния вкладки; спрашиваем один раз при открытии «Снабжения»
     (function(){ var tk=''; try{ tk=localStorage.getItem('ms_board_token')||''; }catch(e){}
-      fetch(WORKER+'/material-need',{ credentials:'include', headers:{'X-MS-Token':tk} }).then(function(r){ return r.json(); }).then(function(j){ if(j&&j.ok&&(+j.attn||0)!==METAL_ATTN){ METAL_ATTN=+j.attn||0; try{ render(); }catch(e){} } }).catch(function(){}); })();
+      fetch(WORKER+'/material-need',{ credentials:'include', headers:{'X-MS-Token':tk} }).then(function(r){ return r.json(); }).then(function(j){ if(j&&j.ok&&(!METAL_OK||(+j.attn||0)!==METAL_ATTN)){ METAL_OK=true; METAL_ATTN=+j.attn||0; try{ render(); }catch(e){} } }).catch(function(){}); })();
     function loadMetal(){
       var box=document.getElementById('metalBox'); if(!box) return;
       var tk=''; try{ tk=localStorage.getItem('ms_board_token')||''; }catch(e){}
@@ -1377,7 +1378,7 @@
       var h='';
       var tabs=[['req','Заявки'+(OPEN?'<span class="cnt">'+OPEN+'</span>':'')]];
       // «Металл по заказам» (решение Асхата, 26.11.2026): сколько листов понадобится по заказам, которые ещё не порезаны
-      tabs.push(['metal','Потенциальная потребность по металлу'+(METAL_ATTN?'<span class="cnt" style="background:#4a3a10;color:#f5cd47">'+METAL_ATTN+'</span>':'')]);
+      if(METAL_OK) tabs.push(['metal','Потенциальная потребность по металлу'+(METAL_ATTN?'<span class="cnt" style="background:#4a3a10;color:#f5cd47">'+METAL_ATTN+'</span>':'')]);
       if(CAN_SUPPLY||IS_ADMIN){
         tabs.push(['tools','Инструмент и сервис'+(DUE?'<span class="cnt">'+DUE+'</span>':'')]);
         tabs.push(['cash','Наличные расходы']);
