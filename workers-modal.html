@@ -393,13 +393,19 @@
       o.innerHTML='<div style="background:#22272b;color:#dfe5ec;border-radius:10px;padding:18px 20px;width:min(380px,100%);box-shadow:0 10px 30px rgba(0,0,0,.5)">'+
         '<div style="font-weight:700;font-size:15px;margin-bottom:4px">Вход на mes.ttms.kz</div>'+
         '<div style="font-size:12.5px;color:#9fadbc;margin-bottom:12px">'+String(w.name||'').replace(/</g,'&lt;')+' будет входить по этому телефону и паролю. Старые входы закроются.</div>'+
-        '<div style="font-size:12px;color:#9fadbc">Телефон</div><input id="lgPh" type="tel" placeholder="+7 7xx xxx xx xx" value="'+String(w.phone||'').replace(/"/g,'&quot;')+'" style="width:100%;box-sizing:border-box;margin:4px 0 10px">'+
+        '<div style="font-size:12px;color:#9fadbc">Телефон</div><input id="lgPh" type="tel" placeholder="+7 7xx xxx xx xx" value="'+(String(w.phone||'').replace(/"/g,'&quot;')||'+7 ')+'" style="width:100%;box-sizing:border-box;margin:4px 0 10px">'+
         '<div style="font-size:12px;color:#9fadbc">Пароль (не короче 8 знаков)</div><input id="lgPw" type="text" autocomplete="off" style="width:100%;box-sizing:border-box;margin:4px 0 6px">'+
         '<div id="lgEr" style="color:#fd9891;font-size:12.5px;min-height:16px"></div>'+
         '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px"><button id="lgNo" type="button">Отмена</button><button id="lgOk" type="button" style="background:#25d366;color:#fff;border-color:#25d366">Сохранить вход</button></div></div>';
       document.body.appendChild(o);
       o.addEventListener('click',function(e){ if(e.target===o) o.remove(); });
       document.getElementById('lgNo').onclick=function(){ o.remove(); };
+      // «+7» стоит заранее и не стирается (решение Асхата, 30.11.2026): дальше 10 цифр; восьмёрка в начале убирается сама
+      (function(t){ function f(){ var raw=String(t.value||''), d=raw.replace(/[^0-9]/g,''), b;
+          if(raw.replace(/ /g,'').indexOf('+7')===0) b=d.slice(1); else if(d.length>=11&&(d.charAt(0)==='8'||d.charAt(0)==='7')) b=d.slice(1); else if(d.charAt(0)==='8') b=d.slice(1); else b=d;
+          if(b.length===11&&(b.charAt(0)==='8'||b.charAt(0)==='7')) b=b.slice(1); b=b.slice(0,10);
+          t.value='+7'+(b.length?' '+b.slice(0,3):' ')+(b.length>3?' '+b.slice(3,6):'')+(b.length>6?' '+b.slice(6,8):'')+(b.length>8?' '+b.slice(8,10):''); }
+        f(); t.addEventListener('input',f); })(document.getElementById('lgPh'));
       document.getElementById('lgPh').focus();
       document.getElementById('lgOk').onclick=function(){
         var b=this, er=document.getElementById('lgEr'); b.disabled=true; er.textContent='';
