@@ -554,7 +554,8 @@
 
     t.render(render);
     // расчёты хранятся в базе — Trello о них не знает, поэтому обновляемся сами:
-    setInterval(render, 12000);
+    // пока окно свёрнуто/скрыто — не обновляемся (браузер такие запросы обрывает); при возврате обновимся сразу
+    setInterval(function(){ if(!document.hidden) render(); }, 12000);
     window.addEventListener('focus', render);
     document.addEventListener('visibilitychange', function(){ if(!document.hidden) render(); });
   </script>

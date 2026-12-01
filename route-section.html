@@ -327,7 +327,8 @@
     ['mousedown','touchstart'].forEach(function(ev){ document.addEventListener(ev,function(){ window.__rtDown=true; },true); });
     ['mouseup','touchend','touchcancel','mouseleave'].forEach(function(ev){ document.addEventListener(ev,function(){ window.__rtDown=false; if(window.__rtPending){ window.__rtPending=false; setTimeout(loadAll,150); } },true); });
     t.render(loadAll);
-    setInterval(loadAll, 15000);
+    // пока окно свёрнуто/скрыто — не обновляемся (браузер такие запросы обрывает); при возврате обновимся сразу
+    setInterval(function(){ if(!document.hidden) loadAll(); }, 15000);
     window.addEventListener('focus', loadAll);
     document.addEventListener('visibilitychange', function(){ if(!document.hidden) loadAll(); });
   </script>
