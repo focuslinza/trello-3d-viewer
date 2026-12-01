@@ -29,6 +29,7 @@
 </head>
 <body>
 <div id="app"></div>
+<script src="./kpd-block.js"></script>
 <script>
 // АНАЛИТИКА ПРОИЗВОДСТВА И СНАБЖЕНИЯ (решение Асхата, 26.11.2026). Панель руководителя → «Аналитика». Только чтение.
 (function(){
@@ -65,7 +66,9 @@
     fetch(WORKER+(KIND==='supply'?'/supply-analytics':'/prod-analytics')+'?from='+f+'&to='+t,{ credentials:'include', headers:{'X-MS-Token':bTok()} })
       .then(function(r){ return r.json(); }).then(function(j){
         if(!j||j.error){ body.textContent=(j&&j.error)||'Не удалось загрузить'; return; }
-        body.className=''; body.innerHTML=(KIND==='supply'?supply(j):prod(j));
+        body.className=''; body.innerHTML='<div id="kpdBox"></div>'+(KIND==='supply'?supply(j):prod(j));
+        // КПД по дням: производство — инженеры (заявки), резка, гибка, сварка, шлейфовка/сборка; снабжение — отстойник
+        try{ window.kpdBlock(document.getElementById('kpdBox'), WORKER, f, t, KIND==='supply'?['sump']:['eng','cut','bend','weld','assembly']); }catch(e){}
       }).catch(function(e){ body.textContent='Нет связи: '+(e&&e.message||e); });
   }
   var FAULT={ worker:'цех', client:'клиент', mixed:'цех + клиент' };
