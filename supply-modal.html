@@ -285,7 +285,7 @@
       var old=r.status; r.status=newStatus; render();
       fetch(WORKER+'/supply-set',{method:'POST',headers:{'Content-Type':'application/json'},
         body:JSON.stringify({id:id,status:newStatus})})
-        .then(function(x){return x.json();}).then(function(j){ if(!j||!j.ok) throw new Error((j&&j.error)||'сервер не подтвердил'); })
+        .then(function(x){return x.json();}).then(function(j){ if(!j||!j.ok) throw new Error((j&&j.error)||'сервер не подтвердил'); if(newStatus==='bought'&&old!=='bought'&&old!=='given') stkFromReq(r); })
         .catch(function(e){ r.status=old; render(); alert('Не удалось перенести: '+(e&&e.message||e)); });
     }
 
@@ -1032,6 +1032,7 @@
     function renderPrices(){
       if(!PR){ loadPrices(); return '<div class="empty">Загрузка цен…</div>'; }
       if(!ITEMS) nomInit();
+      if(!STK&&!STK_BUSY) stkLoad();
       var kind=NOM.kind, rows=nomList(kind), G=nomGroups(rows);
       G.list.sort(function(a,b){ return a.localeCompare(b,'ru'); });
       if(NOM.grp && G.list.indexOf(NOM.grp)<0) NOM.grp='';
@@ -1091,10 +1092,10 @@
         });
         if(fb) h+='<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;background:var(--bg2);border:1px solid var(--line);border-radius:8px;padding:6px 10px;margin-bottom:8px"><b class="small">Фильтр:</b>'+fb+'<button class="btn" id="nomFltClr" type="button" style="padding:3px 9px;font-size:12px">сбросить</button></div>';
       }
-      h+='<table class="nom"><thead><tr><th>Наименование</th><th>Размер</th><th>Ед.</th><th style="text-align:right">Цена, ₸</th><th></th></tr></thead><tbody>';
+      h+='<table class="nom"><thead><tr><th>Наименование</th><th>Размер</th><th>Ед.</th><th style="text-align:right">Цена, ₸</th><th style="text-align:right">Остаток</th><th></th></tr></thead><tbody>';
       var shown=NOM.grp?[NOM.grp]:G.list;
       shown.forEach(function(s){
-        if(!NOM.grp) h+='<tr class="ngh" data-gh="'+esc(s)+'"><td colspan="5">'+esc(s)+'</td></tr>';
+        if(!NOM.grp) h+='<tr class="ngh" data-gh="'+esc(s)+'"><td colspan="6">'+esc(s)+'</td></tr>';
         rows.filter(function(r){ return (r.sec||'Без группы')===s; }).forEach(function(r){
           var sc=nomClassify(kind,r), q=(r.lbl+' '+r.spec+' '+r.sec).toLowerCase(), dk=kind+':'+r.code;
           h+='<tr class="nrow'+(DIRTY[dk]?' dirty':'')+'" data-g="'+esc(s)+'" data-q="'+esc(q)+'" data-code="'+esc(r.code)+'" data-attrs="'+esc(JSON.stringify(r.attrs||{}))+'">';
@@ -1102,9 +1103,10 @@
           h+='<td><span class="nom-auto">'+esc(nomName(r)||'—')+'</span>'+(need?' <span class="nom-need" title="Не хватает характеристик — нажмите «Изменить»">⚠ уточните</span>':'')+'</td><td class="muted nom-spec">'+esc(r.spec||'')+'</td>';
           h+='<td class="muted nom-unit">'+esc(nomUnit(kind,r))+'</td>';
           h+='<td style="text-align:right"><input class="np" type="number" step="any" min="0" data-cf="u" value="'+nomFmt(r.u)+'"></td>';
+          h+='<td style="text-align:right;white-space:nowrap">'+stkCell(r.code)+'</td>';
           h+='<td style="white-space:nowrap;width:1%"><button class="nom-ed'+(NOM.open[r.code]?' on':'')+'" type="button" title="Изменить характеристики">✎ Изменить</button> <button class="nom-x" type="button" title="Удалить позицию">✕</button></td></tr>';
           var A=r.attrs||{};
-          h+='<tr class="nattr" data-for="'+esc(r.code)+'"'+(NOM.open[r.code]?'':' style="display:none"')+'><td colspan="5" style="background:var(--bg2);padding:8px 10px">'+
+          h+='<tr class="nattr" data-for="'+esc(r.code)+'"'+(NOM.open[r.code]?'':' style="display:none"')+'><td colspan="6" style="background:var(--bg2);padding:8px 10px">'+
              '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px 10px">';
           h+='<label style="display:flex;flex-direction:column;gap:2px"><span style="font-size:10.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.3px">Вид</span>'+
              '<select data-cat="1" style="width:100%">'+nomSchemasOf(kind).map(function(x){ return '<option value="'+x.id+'"'+(x.id===sc.id?' selected':'')+'>'+esc(x.name)+'</option>'; }).join('')+'</select></label>';
@@ -1208,7 +1210,77 @@
       if(it.sec) NOM.grp=it.sec;
       render();
     }
+    // ---------- СКЛАД: остатки, приход, расход, история ----------
+    var STK=null, STK_BUSY=false, STK_CAN=false;
+    function stkTk(){ var tk=''; try{ tk=localStorage.getItem('ms_board_token')||''; }catch(e){} return tk; }
+    function stkPost(body){ return fetch(WORKER+'/stock',{ method:'POST', credentials:'include', headers:{'Content-Type':'application/json','X-MS-Token':stkTk()}, body:JSON.stringify(body) }).then(function(r){ return r.json(); }); }
+    function stkLoad(){
+      if(!ITEMS) return; STK_BUSY=true;
+      var items=[]; ['mat','cmp'].forEach(function(k){ ITEMS[k].forEach(function(it){ if(!it.hidden) items.push({code:it.code,sec:it.sec||'',lbl:it.lbl||'',spec:it.spec||''}); }); });
+      stkPost({items:items}).then(function(j){ STK_BUSY=false; STK=(j&&j.ok&&j.map)||{}; STK_CAN=!!(j&&j.can); if(TAB==='prices') render(); }).catch(function(){ STK_BUSY=false; STK={}; });
+    }
+    function stkNum(v){ return String(Math.round(v*100)/100).replace('.',','); }
+    function stkCell(code){
+      if(!STK) return '<span class="muted">…</span>'; var x=STK[code]; if(!x) return '<span class="muted">—</span>';
+      var t=x.qty==null?'<span class="muted">не внесён</span>':'<b style="color:'+(x.qty>0?'inherit':'var(--red)')+'">'+stkNum(x.qty)+'</b> <span class="muted">'+esc(x.unit||'')+'</span>';
+      return '<a href="#" data-stk="'+esc(code)+'" title="Приход, расход, история" style="text-decoration:none;color:inherit;border-bottom:1px dashed var(--muted)">'+t+'</a>';
+    }
+    function stkDlg(code, preset){
+      var x=STK&&STK[code]; if(!x) return; var old=document.getElementById('stkDlg'); if(old) old.remove();
+      var ov=document.createElement('div'); ov.id='stkDlg'; ov.style.cssText='position:fixed;inset:0;z-index:9000;background:rgba(0,0,0,.6);display:flex;align-items:flex-start;justify-content:center;padding:40px 12px;overflow:auto';
+      var KL={'in':'Приход','out':'Расход','set':'Остаток по факту'}, kind=(preset&&preset.kind)||'in';
+      var h='<div style="background:var(--bg);border:1px solid var(--line);border-radius:12px;max-width:520px;width:100%;padding:16px 18px">'+
+        '<div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start"><div><div style="font-weight:700;font-size:15px">'+esc(x.title)+(x.size?' <span class="muted" style="font-weight:400">'+esc(x.size)+'</span>':'')+'</div>'+
+        '<div class="small muted" style="margin-top:2px">На складе: <b id="stkNow" style="color:#e6edf3">'+(x.qty==null?'не внесён':stkNum(x.qty)+' '+esc(x.unit||''))+'</b>'+(x.at?' · '+esc(String(x.at).slice(8,10)+'.'+String(x.at).slice(5,7))+(x.by?' · '+esc(x.by):''):'')+'</div></div>'+
+        '<button class="btn" type="button" id="stkX" style="padding:3px 10px">✕</button></div>';
+      if(STK_CAN){
+        h+='<div class="nom-seg" style="margin:12px 0 8px">'+['in','out','set'].map(function(k){ return '<span data-sk="'+k+'" class="'+(k===kind?'on':'')+'">'+KL[k]+'</span>'; }).join('')+'</div>'+
+          '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><input id="stkN" inputmode="decimal" placeholder="Количество, '+esc(x.unit||'ед.')+'" value="'+esc((preset&&preset.n)||'')+'" style="width:150px">'+
+          '<input id="stkNote" placeholder="Примечание (поставщик, накладная…)" value="'+esc((preset&&preset.note)||'')+'" style="flex:1;min-width:160px"><button class="btn primary" type="button" id="stkGo">Записать</button></div>'+
+          '<div class="small" id="stkMsg" style="min-height:16px;margin-top:6px;color:var(--amber)"></div>';
+      } else h+='<div class="small muted" style="margin:10px 0">Остаток меняет снабженец, руководитель или тот, кому в должности дано право «Ведёт склад».</div>';
+      h+='<div style="font-weight:700;font-size:12px;text-transform:uppercase;letter-spacing:.3px;color:var(--muted);margin:10px 0 4px">История</div><div id="stkHist" class="small muted">Загрузка…</div></div>';
+      ov.innerHTML=h; document.body.appendChild(ov);
+      var close=function(){ ov.remove(); }; ov.querySelector('#stkX').onclick=close; ov.onclick=function(e){ if(e.target===ov) close(); };
+      var hist=function(){ fetch(WORKER+'/stock?hist='+encodeURIComponent(x.sig),{credentials:'include',headers:{'X-MS-Token':stkTk()}}).then(function(r){return r.json();}).then(function(j){
+        var KN={'in':'приход','out':'расход','set':'по факту','cut':'списано'}, m=(j&&j.moves)||[], box=ov.querySelector('#stkHist'); if(!box) return;
+        box.innerHTML=m.length?'<table style="width:100%;border-collapse:collapse">'+m.map(function(q){ return '<tr style="border-top:1px solid var(--line)"><td style="padding:4px 6px 4px 0;white-space:nowrap">'+esc(String(q.at||'').slice(8,10)+'.'+String(q.at||'').slice(5,7)+' '+String(q.at||'').slice(11,16))+'</td><td style="padding:4px 6px">'+esc(KN[q.kind]||q.kind)+'</td><td style="padding:4px 6px;text-align:right;white-space:nowrap;color:'+(q.delta<0?'var(--red)':'var(--green)')+'">'+(q.delta>0?'+':'')+stkNum(q.delta)+'</td><td style="padding:4px 6px;text-align:right;white-space:nowrap">= '+stkNum(q.after)+'</td><td style="padding:4px 0 4px 6px">'+esc(q.note||'')+(q.by_name?' <span class="muted">· '+esc(String(q.by_name).split(' ')[0])+'</span>':'')+'</td></tr>'; }).join('')+'</table>':'Движений пока нет.';
+      }).catch(function(){}); }; hist();
+      if(!STK_CAN) return;
+      [].forEach.call(ov.querySelectorAll('[data-sk]'),function(el){ el.onclick=function(){ kind=el.getAttribute('data-sk'); [].forEach.call(ov.querySelectorAll('[data-sk]'),function(e2){ e2.className=e2===el?'on':''; }); ov.querySelector('#stkN').focus(); }; });
+      var go=function(){ var n=ov.querySelector('#stkN').value.trim(), msg=ov.querySelector('#stkMsg'); if(n===''){ msg.textContent='Впишите количество.'; return; } msg.textContent='Записываю…';
+        stkPost({sig:x.sig,title:x.title,unit:x.unit,kind:kind,n:n,note:ov.querySelector('#stkNote').value.trim()}).then(function(j){
+          if(!j||!j.ok){ msg.textContent=(j&&j.error)||'Не сохранилось'; return; }
+          Object.keys(STK).forEach(function(c){ if(STK[c].sig===x.sig){ STK[c].qty=j.qty; STK[c].at=new Date().toISOString(); STK[c].by=''; } });
+          msg.textContent='Записано. На складе: '+stkNum(j.qty)+' '+(x.unit||''); ov.querySelector('#stkNow').textContent=stkNum(j.qty)+' '+(x.unit||''); ov.querySelector('#stkN').value=''; hist();
+          [].forEach.call(document.querySelectorAll('[data-stk]'),function(a){ var td=a.parentNode; if(td&&STK[a.getAttribute('data-stk')]&&STK[a.getAttribute('data-stk')].sig===x.sig) td.innerHTML=stkCell(a.getAttribute('data-stk')); }); stkWire();
+          if(preset&&preset.done) preset.done();
+        }).catch(function(e){ msg.textContent='Нет связи: '+(e&&e.message||e); }); };
+      ov.querySelector('#stkGo').onclick=go; ov.querySelector('#stkN').onkeydown=function(e){ if(e.key==='Enter') go(); }; setTimeout(function(){ try{ ov.querySelector('#stkN').focus(); }catch(e){} },50);
+    }
+    function stkWire(){ [].forEach.call(document.querySelectorAll('[data-stk]'),function(a){ a.onclick=function(e){ e.preventDefault(); stkDlg(a.getAttribute('data-stk')); }; }); }
+    // ЗАЯВКА КУПЛЕНА → ПРИХОД НА СКЛАД: спрашиваем, какую позицию и сколько оприходовать
+    function stkFromReq(r){
+      var ask=function(){ if(!STK_CAN) return; var codes=Object.keys(STK||{}); if(!codes.length) return;
+        var old=document.getElementById('stkPick'); if(old) old.remove();
+        var ov=document.createElement('div'); ov.id='stkPick'; ov.style.cssText='position:fixed;inset:0;z-index:8990;background:rgba(0,0,0,.6);display:flex;align-items:flex-start;justify-content:center;padding:60px 12px;overflow:auto';
+        var nm=String(r.name||'').toLowerCase().replace(/[^a-zа-яё0-9,.*]+/gi,' ').split(' ').filter(function(w){ return w.length>1; });
+        var sc=codes.map(function(c){ var t=String(STK[c].title||'').toLowerCase(), n=0; nm.forEach(function(w){ if(t.indexOf(w)>=0) n++; }); return [c,n]; }).sort(function(a,b){ return b[1]-a[1]||String(STK[a[0]].title).localeCompare(String(STK[b[0]].title),'ru'); });
+        var qn=(String(r.qty||'').replace(',','.').match(/[0-9]+(?:[.][0-9]+)?/)||[''])[0];
+        ov.innerHTML='<div style="background:var(--bg);border:1px solid var(--line);border-radius:12px;max-width:520px;width:100%;padding:16px 18px"><div style="font-weight:700;font-size:15px;margin-bottom:4px">Оприходовать на склад?</div>'+
+          '<div class="small muted" style="margin-bottom:10px">Заявка «'+esc(r.name||'')+'»'+(r.qty?' · '+esc(r.qty):'')+' куплена. Выберите позицию склада и проверьте количество.</div>'+
+          '<select id="stkPk" style="width:100%;margin-bottom:10px">'+sc.map(function(q,i){ return '<option value="'+esc(q[0])+'"'+(i===0&&q[1]>0?' selected':'')+'>'+esc(STK[q[0]].title+(STK[q[0]].size?' · '+STK[q[0]].size:'')+' ('+(STK[q[0]].unit||'ед.')+')')+'</option>'; }).join('')+'</select>'+
+          '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" type="button" id="stkPkGo">Дальше — количество</button><button class="btn" type="button" id="stkPkNo">Не на склад</button></div></div>';
+        document.body.appendChild(ov);
+        ov.querySelector('#stkPkNo').onclick=function(){ ov.remove(); };
+        ov.querySelector('#stkPkGo').onclick=function(){ var c=ov.querySelector('#stkPk').value; ov.remove(); stkDlg(c,{kind:'in',n:qn,note:'заявка: '+String(r.name||'').slice(0,80),done:function(){ var d=document.getElementById('stkDlg'); if(d) setTimeout(function(){ d.remove(); },900); }}); };
+      };
+      if(STK) return ask();
+      // позиции склада ещё не загружены — подгружаем и спрашиваем
+      var wait=0, t=setInterval(function(){ wait++; if(!PR){ loadPrices(); } else { if(!ITEMS) nomInit(); if(!STK&&!STK_BUSY) stkLoad(); } if(STK||wait>40){ clearInterval(t); if(STK) ask(); } },300);
+    }
     function wirePricesTab(){
+      stkWire();
       var save=document.getElementById('sprSave'); if(!save) return;
       [].forEach.call(document.querySelectorAll('[data-nk]'), function(el){ el.onclick=function(){ NOM.kind=this.getAttribute('data-nk'); NOM.grp=''; NOM.flt={}; render(); }; });
       [].forEach.call(document.querySelectorAll('[data-ng]'), function(el){ el.onclick=function(){ NOM.grp=this.getAttribute('data-ng'); NOM.flt={}; render(); }; });
@@ -1281,6 +1353,7 @@
       };
     }
 
+    try{ fetch(WORKER+'/stock',{credentials:'include',headers:{'X-MS-Token':(function(){ try{ return localStorage.getItem('ms_board_token')||''; }catch(e){ return ''; } })()}}).then(function(r){return r.json();}).then(function(j){ if(j&&j.ok&&j.can&&!STK_CAN){ STK_CAN=true; try{ render(); }catch(e){} } }).catch(function(){}); }catch(e){}
     var METAL_OK=false;   // вкладку металла показываем, только когда сервер подтвердил право (30.11.2026)
     var METAL_ATTN=0, METAL_F={'от':1};   // по умолчанию открыт «Отстойник» (решение Асхата, 30.11.2026): снабженец первым делом смотрит заказы, ждущие проверки материала   // METAL_F — какие колонки показывать в таблице металла (пусто = все)
     // сколько строк требуют внимания — для сияния вкладки; спрашиваем один раз при открытии «Снабжения»
@@ -1298,17 +1371,17 @@
         if((+j.attn||0)!==METAL_ATTN){ METAL_ATTN=+j.attn||0; render(); return; }
         var h='<h3 style="margin:0 0 4px">Потенциальная потребность по металлу</h3>'+
           '<div style="border:1px solid #8a6d1f;background:rgba(232,192,125,.14);border-radius:8px;padding:8px 12px;margin:6px 0 10px;font-size:13px;line-height:1.45"><b>Это потребность, а не список покупок.</b> Сначала проверьте, что лежит в цехе, и впишите в столбец «Есть в цехе». Покупать нужно только то, что в столбце «Докупить».</div>'+
-          '<div class="muted" style="margin-bottom:10px;line-height:1.45">Заказы, которые ещё не порезаны: карточки из «Ждем оплату», «Отстойника» и «В производстве», у которых порезаны не все чертежи, — '+j.cards+' заказ. '+
-          'Листовой металл берётся из чертежей — из того, что посчитано у файлов кнопкой «Открыть / Расчёт»; калькулятор на него не влияет. Детали раскладываются на лист по габаритам (картинка в столбце «Раскрой»). Где чертежей нет — площадь из калькулятора + запас на отходы '+j.waste+'%, с пометкой «без чертежей». Трубы и профиль — из калькулятора. Точный раскрой делает резчик. «Уже оплачено» — заказы в производстве, их закрывают в первую очередь; остальные клиент ещё может не оплатить.</div>';
+          '<div class="muted" style="margin-bottom:10px;line-height:1.45">Заказы, которые ещё не порезаны: оплаченные карточки из «Отстойника» и «В производстве», у которых порезаны не все чертежи, — '+j.cards+' заказ. '+
+          'Листовой металл берётся из чертежей — из того, что посчитано у файлов кнопкой «Открыть / Расчёт»; калькулятор на него не влияет. Детали раскладываются на лист по габаритам (картинка в столбце «Раскрой»). Где чертежей нет — площадь из калькулятора + запас на отходы '+j.waste+'%, с пометкой «без чертежей». Трубы и профиль — из калькулятора. Точный раскрой делает резчик. Заказы из «Ждем оплату» сюда не попадают: металл считается только по оплаченным.</div>';
         if(!(j.items||[]).length){ box.innerHTML=h+'<div class="muted">Сейчас заказов с материалом в расчёте нет.</div>'; return; }
         var th='padding:6px 8px', un=function(x){ return x.sheet?' л.':(x.unit?' '+esc(x.unit):''); }, nf=function(v){ return String(v).replace('.',','); };
         // ФИЛЬТР ПО КОЛОНКАМ (решение Асхата, 27.11.2026): например только заказы в производстве; числа пересчитываются под выбранное
-        var FL=[['от','Отстойник'],['пр','В производстве'],['жо','Ждем оплату']], fOn=Object.keys(METAL_F).length>0, cnt={};
+        var FL=[['от','Отстойник'],['пр','В производстве']], fOn=Object.keys(METAL_F).length>0, cnt={};
         j.items.forEach(function(x){ x.cards.forEach(function(c){ (cnt[c.col]=cnt[c.col]||{})[c.id]=1; }); });
         var chip=function(k,t,on){ return '<a href="#" data-mf="'+k+'" style="display:inline-block;margin:0 6px 6px 0;padding:5px 11px;border-radius:8px;text-decoration:none;font-size:13px;border:1px solid '+(on?'var(--blue,#4f7cff)':'var(--line)')+';background:'+(on?'rgba(79,124,255,.16)':'transparent')+';color:inherit;font-weight:'+(on?'700':'500')+'">'+t+'</a>'; };
         h+='<div style="margin:0 0 6px"><span class="muted" style="margin-right:8px">Показать заказы:</span>'+chip('','Все',!fOn)+FL.map(function(f){ return chip(f[0],f[1]+' · '+Object.keys(cnt[f[0]]||{}).length,!!METAL_F[f[0]]); }).join('')+'</div>';
         var shown=0;
-        h+='<table style="width:100%;border-collapse:collapse;font-size:13.5px"><thead><tr style="text-align:left;color:var(--muted);font-size:12px"><th style="'+th+'">По заказам</th><th style="'+th+'">Материал</th><th style="'+th+';text-align:right">Понадобится</th><th style="'+th+';text-align:right">Из них уже оплачено</th><th style="'+th+';text-align:right">Есть в цехе</th><th style="'+th+';text-align:right">Докупить</th><th style="'+th+';text-align:center">Раскрой</th></tr></thead><tbody>';
+        h+='<table style="width:100%;border-collapse:collapse;font-size:13.5px"><thead><tr style="text-align:left;color:var(--muted);font-size:12px"><th style="'+th+'">По заказам</th><th style="'+th+'">Материал</th><th style="'+th+';text-align:right">Понадобится</th><th style="'+th+';text-align:right" title="Остаток на складе">Есть в цехе (склад)</th><th style="'+th+';text-align:right">Докупить</th><th style="'+th+';text-align:center">Раскрой</th></tr></thead><tbody>';
         j.items.forEach(function(x,i){
           var need=x.sheet?x.sheets:x.qty, paidN=x.sheet?x.sheetsPaid:x.qtyPaid, fc=x.cards, resv=0, resvN='';
           if(fOn){ fc=x.cards.filter(function(c){ return METAL_F[c.col]; }); if(!fc.length) return;
@@ -1328,16 +1401,16 @@
           var cs=fc.slice().sort(function(a,b){ return (b.paid-a.paid)||(b.v-a.v); });
           // «По заказам» — номера сразу на виду; нажатие открывает карточку поверх окна (решение Асхата, 26.11.2026)
           var nums=cs.map(function(c){ return '<a href="#" data-oc="'+esc(c.id)+'" title="'+esc(c.name)+' — '+nf(c.v)+un(x)+' · '+({'от':'в отстойнике, оплачен — проверьте материал','пр':'в производстве, оплачен','жо':'ждём оплату','сг':'согласование','рс':'расчёт сделан'}[c.col]||(c.paid?'оплачен, в производстве':'ждёт оплату'))+'" style="display:inline-block;margin:0 6px 3px 0;padding:1px 7px;border-radius:7px;text-decoration:none;font-weight:600;white-space:nowrap;border:1px solid '+(c.paid?'var(--red)':'var(--line)')+';color:'+(c.paid?'var(--red)':'inherit')+'">'+(c.col?'<span style="font-weight:500;opacity:.75">'+esc(c.col)+'</span> ':'')+(c.number?'№'+esc(c.number):'без №')+(c.cut?' <span title="порезано чертежей: '+esc(c.cut)+'" style="font-weight:500;opacity:.8">✂'+esc(c.cut)+'</span>':'')+(x.sheet&&c.nd?' <span title="'+NODRAW_T[c.nd]+'" style="font-weight:600;font-size:11.5px;color:#b65c02;background:rgba(245,166,35,.18);border-radius:5px;padding:0 4px">'+NODRAW_S[c.nd]+'</span>':'')+'</a>'; }).join('');
-          h+='<tr style="border-top:1px solid var(--line);vertical-align:top"><td style="padding:7px 8px;max-width:260px">'+nums+'</td><td style="padding:7px 8px">'+esc(x.title)+'</td><td style="padding:7px 8px;text-align:right;white-space:nowrap">'+all+'</td><td style="padding:7px 8px;text-align:right;white-space:nowrap">'+paid+'</td>'+
+          h+='<tr style="border-top:1px solid var(--line);vertical-align:top"><td style="padding:7px 8px;max-width:260px">'+nums+'</td><td style="padding:7px 8px">'+esc(x.title)+'</td><td style="padding:7px 8px;text-align:right;white-space:nowrap">'+all+'</td>'+
             '<td style="padding:7px 8px;text-align:right;white-space:nowrap">'+hv+'</td><td style="padding:7px 8px;text-align:right;white-space:nowrap">'+buy+'</td><td style="padding:5px 8px;text-align:center">'+nestThumb(x,i)+'</td></tr>';
         });
-        h+='</tbody></table>'+(shown?'':'<div class="muted" style="padding:10px 2px">'+(Object.keys(METAL_F).join()==='от'?'В «Отстойнике» сейчас нет заказов, которым нужен металл. Нажмите «Все» или другую колонку, чтобы посмотреть остальные.':'В выбранных колонках заказов с материалом нет.')+'</div>')+(fOn?'<div class="muted" style="margin-top:8px">Включён фильтр: «Понадобится» и «Докупить» посчитаны только по показанным заказам.</div>':'')+'<div class="muted" style="margin-top:8px">Перед номером — колонка, где стоит карточка: <b>пр</b> — в производстве (оплачен, красная рамка), <b>жо</b> — ждём оплату, <b>сг</b> — согласование, <b>рс</b> — расчёт сделан. <b>✂ 3/5</b> — порезано 3 чертежа из 5, часть металла уже израсходована. Нажмите на номер, чтобы открыть карточку. <b style="color:#b65c02">без чертежей</b> — по этому металлу в заказе нет посчитанных чертежей, листы прикинуты по площади: проверьте, не забыли ли загрузить чертежи.</div>';
+        h+='</tbody></table>'+(shown?'':'<div class="muted" style="padding:10px 2px">'+(Object.keys(METAL_F).join()==='от'?'В «Отстойнике» сейчас нет заказов, которым нужен металл. Нажмите «Все» или другую колонку, чтобы посмотреть остальные.':'В выбранных колонках заказов с материалом нет.')+'</div>')+(fOn?'<div class="muted" style="margin-top:8px">Включён фильтр: «Понадобится» и «Докупить» посчитаны только по показанным заказам.</div>':'')+'<div class="muted" style="margin-top:8px">Перед номером — колонка, где стоит карточка: <b>от</b> — в отстойнике (оплачен, ждёт проверки материала), <b>пр</b> — в производстве. <b>✂ 3/5</b> — порезано 3 чертежа из 5, часть металла уже израсходована. Нажмите на номер, чтобы открыть карточку. <b style="color:#b65c02">без чертежей</b> — по этому металлу в заказе нет посчитанных чертежей, листы прикинуты по площади: проверьте, не забыли ли загрузить чертежи.</div>';
         box.innerHTML=h;
         [].forEach.call(box.querySelectorAll('[data-mf]'),function(a){ a.onclick=function(e){ e.preventDefault(); var k=a.getAttribute('data-mf'); if(!k) METAL_F={}; else if(METAL_F[k]) delete METAL_F[k]; else METAL_F[k]=1; loadMetal(); }; });
         [].forEach.call(box.querySelectorAll('[data-nest]'),function(a){ a.onclick=function(e){ e.preventDefault(); openNest(j.items[+a.getAttribute('data-nest')],tk); }; });
         [].forEach.call(box.querySelectorAll('[data-oc]'),function(a){ a.onclick=function(e){ e.preventDefault(); try{ window.top.postMessage({ ms:'card', id:a.getAttribute('data-oc') },'*'); }catch(err){} }; });
         [].forEach.call(box.querySelectorAll('[data-hv]'),function(inp){ inp.onchange=function(){ var x=j.items[+inp.getAttribute('data-hv')];
-          fetch(WORKER+'/material-have',{ method:'POST', credentials:'include', headers:{'Content-Type':'application/json','X-MS-Token':tk}, body:JSON.stringify({ key:x.key, n:inp.value }) })
+          fetch(WORKER+'/material-have',{ method:'POST', credentials:'include', headers:{'Content-Type':'application/json','X-MS-Token':tk}, body:JSON.stringify({ key:x.key, n:inp.value, title:x.title, unit:x.sheet?'л.':(x.unit||'') }) })
             .then(function(r){ return r.json(); }).then(function(o){ if(!o||o.error){ alert((o&&o.error)||'Не сохранилось'); return; } loadMetal(); }).catch(function(e){ alert('Нет связи: '+(e&&e.message||e)); }); }; });
       }).catch(function(e){ var b=document.getElementById('metalBox'); if(b) b.textContent='Нет связи: '+(e&&e.message||e); });
     }
@@ -1405,8 +1478,9 @@
       if(CAN_SUPPLY||IS_ADMIN){
         tabs.push(['tools','Инструмент и сервис'+(DUE?'<span class="cnt">'+DUE+'</span>':'')]);
         tabs.push(['cash','Наличные расходы']);
-        tabs.push(['prices','💲 Цены материалов']);
       }
+      // «СКЛАД» (решение Асхата, 01.12.2026): бывшие «Цены материалов» — позиции, цены, остатки, приход и расход
+      if(CAN_SUPPLY||IS_ADMIN||STK_CAN) tabs.push(['prices','📦 Склад']);
       tabs.forEach(function(x){
         h+='<div class="tab'+(TAB===x[0]?' active':'')+(x[0]==='metal'&&METAL_ATTN?' glowY':'')+'" data-tab="'+x[0]+'">'+x[1]+'</div>';
       });
