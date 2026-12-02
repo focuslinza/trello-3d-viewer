@@ -257,7 +257,7 @@
     // сдельная менеджера по продажам: оплаченные заказы периода с процентами
     var sb=j.salesBonus;
     if(sb && (sb.total>0 || sb.percentFirst>0 || sb.percentRepeat>0)){
-      html+='<div class="sec"><h3>Продажи (моя сдельная)</h3>';
+      html+='<div class="sec"><h3>Продажи (мой процент)</h3>';
       html+='<div class="small muted" style="margin-bottom:6px">Начисляется с полностью оплаченных заказов: первичная ставка '+sb.percentFirst+'% (клиент впервые с сайта или заказ из CRM), повторная '+sb.percentRepeat+'% (клиент снова на сайте). Итог уже включён в сумму месяца сверху.</div>';
       if(!(sb.items||[]).length){ html+='<div class="muted">В этом месяце оплаченных продаж пока нет.</div>'; }
       else {

@@ -294,7 +294,7 @@
           h+=kpi('Материалы', money(T.materials)+' ₸');
           h+=kpi('Прибыль (оценка)', money(T.profit)+' ₸', T.profit>=0?'#4bce97':'#f28b82');
           h+='</div>';
-          h+='<div class="muted" style="margin-top:6px;font-size:11.5px">Прибыль = выручка − сдельная − материалы − накладные ('+T.overheadRate+'% от выручки, из 90-дневного оборота); налоги и точные постоянные — в «Финансах».</div>';
+          h+='<div class="muted" style="margin-top:6px;font-size:11.5px">Прибыль = выручка − труд по расчёту − материалы − накладные ('+T.overheadRate+'% от выручки, из 90-дневного оборота); налоги и точные постоянные — в «Финансах».</div>';
           if(j.sections.length){
             h+='<h3>На чём выручка</h3><table><thead><tr><th>Статья</th><th class="num" style="text-align:right">Выручка</th><th style="width:45%"></th></tr></thead><tbody>';
             var mx=j.sections[0].revenue||1;

@@ -462,7 +462,7 @@
       if(w.acct) out.push(['Бухгалтерия','Счёт: «Изменить счёт» вместо нового номера, «Счёт на остаток», «Предоплата, %». В 1С — тот же номер.','Отметки «выслан / сдали / акт»: от «акта» зависит зарплата цеха — ставьте сразу.','Зарплаты: ведомость, удержания, «Сверка с текущими ставками».']);
       if(st.indexOf('eng')>=0) out.push(['Инженер','Карточка → DXF / Раскрой → Калькулятор → «Сохранить». Новый DXF заменяет расчёт, старый — в истории.','Договорились о сумме — «Подогнать под договорную сумму», выберите компанию.','Маршрут: отметьте только нужные этапы — лишний этап = лишняя сдельная.']);
       if(w.supply) out.push(['Снабжение','Заявки на закупку, касса, чеки — в разделе «Снабжение».','Ваш процент начисляется после подписания акта по заказу.']);
-      if(shop) out.push(['Цех','🔔 Колокольчик: новые заказы в производстве и упоминания @Имя.','«Мой заработок»: оклад + сдельная по каждому заказу. Сдельная — после подписания акта.','Брак/переделка оформляется с виновником — смотрите комментарии к карточке.']);
+      if(shop) out.push(['Цех','🔔 Колокольчик: новые заказы в производстве и упоминания @Имя.','«Мой заработок»: оклад по табелю и внеурочные.','Брак/переделка оформляется с виновником — смотрите комментарии к карточке.']);
       if(w.repairAgent) out.push(['Ремонт','«Ремонт» → новая заявка Р-N с фото. Статус и сумма видны в приложении.']);
       if(!out.length) out.push(['Сотрудник','«Мой заработок»: оклад и начисления за месяц.','🔔 Колокольчик: важные уведомления.']);
       return out;
@@ -603,10 +603,10 @@
       var h =
         '<div class="wtop">'+
           '<input class="nm" type="text" placeholder="Имя работника" value="'+(w.name?String(w.name).replace(/"/g,'&quot;'):'')+'">'+
-          '<select class="ptype" title="Тип оплаты: сдельная — только за этапы заказов; оклад — фикс по табелю; оклад + сдельная — и то, и другое">'+
-            '<option value="piece"'+(((w.pay_type||(w.is_salaried==1?'both':'piece'))==='piece')?' selected':'')+'>Сдельная</option>'+
+          '<select class="ptype" title="Тип оплаты. С октября 2026 всем платится оклад по табелю и внеурочные; старые типы оставлены, чтобы не терялась история">'+
+            '<option value="piece"'+(((w.pay_type||(w.is_salaried==1?'both':'piece'))==='piece')?' selected':'')+'>Без оклада (старый тип)</option>'+
             '<option value="salary"'+((w.pay_type||(w.is_salaried==1?'both':'piece'))==='salary'?' selected':'')+'>Оклад</option>'+
-            '<option value="both"'+((w.pay_type||(w.is_salaried==1?'both':'piece'))==='both'?' selected':'')+'>Оклад + сдельная</option>'+
+            '<option value="both"'+((w.pay_type||(w.is_salaried==1?'both':'piece'))==='both'?' selected':'')+'>Оклад (старый тип «+ доля»)</option>'+
           '</select>'+
           '<input class="sal" type="number" min="0" step="1000" placeholder="оклад ₸/мес" value="'+(w.salary!=null&&+w.salary>0?w.salary:'')+'" title="Оклад, ₸/мес — действует при типе «Оклад» и «Оклад + сдельная»; при «Сдельной» игнорируется"'+(((w.pay_type||(w.is_salaried==1?'both':'piece'))==='piece')?' style="display:none"':'')+'>'+
           '<span class="wage" title="Ставка в день = оклад ÷ рабочие дни">—</span>'+
@@ -842,7 +842,7 @@
       var isRepairAgent=tr.querySelector('.agent')?tr.querySelector('.agent').checked:false;
       if(!name){ setMsg('Введите имя.'); tr.querySelector('.nm').focus(); tr.querySelector('.nm').style.borderColor='#5a3a3a'; setTimeout(function(){tr.querySelector('.nm').style.borderColor='';},2000); return Promise.reject(new Error('нет имени')); }
       // оклад обязателен только окладникам: сдельщики и агенты работают без фиксированной ЗП
-      if(isSalaried && !salary){ setMsg('Для типа «'+(payType==='salary'?'Оклад':'Оклад + сдельная')+'» укажите оклад ₸/мес.'); tr.querySelector('.sal').style.display=''; tr.querySelector('.sal').focus(); tr.querySelector('.sal').style.borderColor='#5a3a3a'; setTimeout(function(){tr.querySelector('.sal').style.borderColor='';},2000); return Promise.reject(new Error('нет оклада: '+name)); }
+      if(isSalaried && !salary){ setMsg('Для типа «'+'Оклад'+'» укажите оклад ₸/мес.'); tr.querySelector('.sal').style.display=''; tr.querySelector('.sal').focus(); tr.querySelector('.sal').style.borderColor='#5a3a3a'; setTimeout(function(){tr.querySelector('.sal').style.borderColor='';},2000); return Promise.reject(new Error('нет оклада: '+name)); }
       var id=tr.getAttribute('data-id')||'';
       var active=(tr.getAttribute('data-active')==='0')?0:1; // сохранение удалённого не возвращает его в активные
       var btn=tr.querySelector('.save');

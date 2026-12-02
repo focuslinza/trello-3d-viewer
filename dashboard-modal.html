@@ -606,7 +606,7 @@
       h+='<div class="sec">'+periodBar();
       h+='<div class="kpis">';
       h+=kpi('Выручка', money(T.revenue)+' ₸');
-      h+=kpi('Зарплата (сдельная)', money(T.payroll)+' ₸', 'amber');
+      h+=kpi('Труд по расчёту (не выплата)', money(T.payroll)+' ₸', 'amber');
       h+=kpi('Материалы', money(T.materials)+' ₸', 'amber');
       h+=kpi('Прибыль (ориентир)', money(T.profit)+' ₸', T.profit>=0?'green':'red');
       h+='</div>';
@@ -620,7 +620,7 @@
       var DL = DATA.delivered || { count:0, revenue:0, piece:0, profit:0 };
       h+='<div class="kpis" style="margin-top:12px">';
       h+=kpi('Сдано за период', DL.count + ' зак. · ' + money(DL.revenue) + ' ₸');
-      h+=kpi('ЗП (сдельная) по сданным — к выплате', money(DL.piece)+' ₸', 'amber');
+      h+=kpi('Труд по расчёту в сданных заказах', money(DL.piece)+' ₸', 'amber');
       h+=kpi('Прибыль по сданным (ориентир)', money(DL.profit)+' ₸', DL.profit>=0?'green':'red');
       h+='</div>';
       if(PROFIT){
@@ -629,7 +629,7 @@
         h+='<div class="kpis" style="margin-top:12px">';
         h+='<div class="kpi amber" title="Наличные из снабжения (газ, электроды, маски, диски) '+money(P.cash)+' ₸ + постоянные за '+P.days+' дн. (аренда, свет, оклады, амортизация — '+money(P.fixedMonthly)+' ₸/мес) '+money(P.fixed)+' ₸ + налог с оборота '+P.taxPercent+'% '+money(P.tax)+' ₸ + налог с прибыли '+(P.taxProfitPercent||0)+'% '+money(P.taxProfit||0)+' ₸"><div class="k">Расходы: нал + постоянные + налоги</div><div class="v">'+money(expenses)+' ₸</div>'+
            '<div style="font-size:11px;color:var(--muted);margin-top:4px">нал '+money(P.cash)+' · пост. '+money(P.fixed)+' · налоги '+money((P.tax||0)+(P.taxProfit||0))+'</div></div>';
-        h+='<div class="kpi '+(P.net>=0?'green':'red')+'" title="По оплате: выручка, пришедшая деньгами в периоде ('+money(P.revenue)+' ₸, '+P.orders+' зак.'+(P.repairs?(' + '+P.repairs+' рем.'):'')+') минус сдельная ЗП (вкл. инженеров), материалы, наличные, постоянные и налог. Именно из неё считается премия заместителя."><div class="k">Чистая прибыль (по оплате)</div><div class="v">'+money(P.net)+' ₸</div>'+
+        h+='<div class="kpi '+(P.net>=0?'green':'red')+'" title="По оплате: выручка, пришедшая деньгами в периоде ('+money(P.revenue)+' ₸, '+P.orders+' зак.'+(P.repairs?(' + '+P.repairs+' рем.'):'')+') минус труд по расчёту (вкл. инженеров), материалы, наличные, постоянные и налог. Именно из неё считается премия заместителя."><div class="k">Чистая прибыль (по оплате)</div><div class="v">'+money(P.net)+' ₸</div>'+
            (P.bonusPercent>0?('<div style="font-size:11px;color:var(--muted);margin-top:4px">премия'+(P.bonusName?(' '+esc(P.bonusName)):'')+' '+P.bonusPercent+'%: '+money(P.bonus)+' ₸</div>'):'<div style="font-size:11px;color:var(--muted);margin-top:4px">настройки: страница /profit</div>')+'</div>';
         h+='</div>';
       }
@@ -639,7 +639,7 @@
       h+=kpi('Узкое место (этап)', T.bottleneck?(esc(T.bottleneck.label)+' · '+T.bottleneck.avgHours+' ч/зак.'):'—', 'amber');
       h+=kpi(EXCL_WEEKENDS?'Выручка / раб. день':'Выручка / день', money(T.revenue/(EXCL_WEEKENDS?(T.workingDays||1):calendarDays()))+' ₸');
       h+='</div>';
-      h+='<div class="small muted" style="margin-top:10px">«Прибыль (ориентир)» = выручка − сдельная зарплата − материалы. Без учёта аренды, налогов и прочих накладных — это грубый ориентир маржи. «Расходы» и «Чистая прибыль (по оплате)» берутся из модуля «Финансы» (/profit): выручка там считается по дате оплаты, поэтому может отличаться от «Выручки» выше (та — по дате расчёта, включая долги). «Узкое место» — этап, который в среднем занимает больше всего часов на заказ (по данным авто-отслеживания резки/гибки/сварки/инженера).</div>';
+      h+='<div class="small muted" style="margin-top:10px">«Прибыль (ориентир)» = выручка − труд по расчёту − материалы. «Труд по расчёту» — доли участков из расчётов заказов; это ориентир себестоимости, а не выплата: с октября 2026 платится оклад по табелю. Без учёта аренды, налогов и прочих накладных — это грубый ориентир маржи. «Расходы» и «Чистая прибыль (по оплате)» берутся из модуля «Финансы» (/profit): выручка там считается по дате оплаты, поэтому может отличаться от «Выручки» выше (та — по дате расчёта, включая долги). «Узкое место» — этап, который в среднем занимает больше всего часов на заказ (по данным авто-отслеживания резки/гибки/сварки/инженера).</div>';
       h+='</div>';
 
       h+='<div class="sec"><h3>Выручка и прибыль по периоду</h3><div class="chartbox"><canvas id="chartTrend"></canvas></div></div>';

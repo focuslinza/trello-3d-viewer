@@ -781,7 +781,7 @@
            '<th class="num" title="Удержание за питание сверх нормы за месяц">Еда сверх нормы</th>'+
            '<th class="num">К выдаче наличными</th></tr></thead><tbody>';
         var TS={acc:0,ot:0,pc:0,pay:0,off:0,meals:0,cash:0};
-        var TYPE={piece:'сдельная', salary:'оклад', both:'оклад + сдельная'};
+        var TYPE={piece:'без оклада', salary:'оклад', both:'оклад'};   // сдельной нет с 10.2026 — тип показываем без неё
         ss.forEach(function(p){
           // старый worker.js полей piece/payTotal не отдаёт — тогда считаем как раньше
           var pc = +p.piece || 0;
