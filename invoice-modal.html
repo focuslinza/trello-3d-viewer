@@ -539,6 +539,27 @@
   // и без счёта её нельзя исправить. Заказ с действующим счётом по-прежнему не выбирается.
   function needsInv(o){ return !!(o && o.paid && !o.isRepair && !o.hidden && !((BILLED[o.cardId]||[]).length)); }
   function selectedOrders(){ return clientOrders().filter(function(o){return o.checked;}).concat(clientPaid().filter(function(o){ return o.checked && needsInv(o); })); }
+  // ЦЕНА ЗАКАЗА МЕНЯЕТСЯ ЗДЕСЬ (решение Асхата, 02.12.2026). Компанию и договорную цену выбирают в этом окне, а не в калькуляторе:
+  // вписали цену заказа (с налогом выбранной компании) — калькулятор заказа невидимо открывается, подбирает цены работ и сохраняет расчёт.
+  var FIT_BUSY={};
+  function sumEditable(o){ return !!supplierKey && !o.isRepair && !o.paid && !o.taxIncluded && !o.hidden && !((BILLED[o.cardId]||[]).length && o.bill>0); }
+  function fitOrder(o, value){
+    if(FIT_BUSY[o.cardId]) return;
+    var K=kFor(o), cur=Math.ceil(o.total*K-1e-9), reset=(String(value).trim()===''), target=Math.round(+String(value).replace(',','.'));
+    if(!reset && (!(target>0) || target===cur)){ render(); return; }
+    FIT_BUSY[o.cardId]=1; render();
+    var bt=''; try{ bt=new URLSearchParams(location.search).get('bt')||localStorage.getItem('ms_board_token')||''; }catch(e){}
+    var args={ cardId:o.cardId, cardName:o.name||'', cardNumber:String(o.number||''), boardId:ctx.boardId||'', status:o.list||'', autofit:reset?'reset':String(target), mult:String(K) };
+    var fr=document.createElement('iframe'); fr.style.cssText='position:absolute;left:-9999px;top:0;width:900px;height:700px;border:0;visibility:hidden';
+    var fin=function(d){ window.removeEventListener('message',onMsg); try{ fr.remove(); }catch(e){} delete FIT_BUSY[o.cardId];
+      if(d&&d.ok){ if(+d.total>0) o.total=+d.total; render(); try{ refreshOrders(); }catch(e){} }
+      else { render(); alert('Цена не изменена: '+((d&&d.err)||'калькулятор не ответил')+'.'); } };
+    var onMsg=function(ev){ var d=ev.data||{}; if(d.ms==='autofit' && ev.source===fr.contentWindow) fin(d); };
+    window.addEventListener('message',onMsg);
+    setTimeout(function(){ if(FIT_BUSY[o.cardId]) fin({ok:false,err:'калькулятор не ответил за минуту'}); },60000);
+    fr.src='./calc-modal.html?args='+encodeURIComponent(JSON.stringify(args))+'&bt='+encodeURIComponent(bt)+'&t='+Date.now();
+    document.body.appendChild(fr);
+  }
   function kFor(o){ return (o && o.taxIncluded) ? 1 : (SUP_TAX[supplierKey]||1); }
   function grandTotal(){ var K=SUP_TAX[supplierKey]||1; mzCompute();
     return selectedOrders().reduce(function(s,o){return s+Math.ceil(o.total*kFor(o)-1e-9);},0)
@@ -624,7 +645,7 @@
         npr.slice(0,8).map(function(r){ return esc(r.number||('Р-'+r.repairId))+' «'+esc(r.title.slice(0,50))+'»'; }).join('; ')+(npr.length>8?' …':'')+'</div>';
     }
     if(allRows.length){
-      html+='<div class="small muted" style="margin-bottom:6px">Галочка — включить в счёт (неоплаченные и оплаченные без счёта). Статусы: «выслан» и «сдали» можно отметить здесь; «оплачен» — только при наличных (иначе отмечает бухгалтер); «акт» ставит бухгалтер. «История» — в какие счета заказ уже входил.</div>';
+      html+='<div class="small muted" style="margin-bottom:6px"><b>Цена заказа</b> в столбце «Сумма» — с налогом выбранной компании. Её можно изменить прямо здесь: впишите договорную цену, и расчёт заказа подгонится сам. Галочка — включить в счёт (неоплаченные и оплаченные без счёта). Статусы: «выслан» и «сдали» можно отметить здесь; «оплачен» — только при наличных (иначе отмечает бухгалтер); «акт» ставит бухгалтер. «История» — в какие счета заказ уже входил.</div>';
       var allOn = co.length>0 && co.every(function(o){ return o.checked; });
       html+='<table class="otbl"><thead><tr><th>'+(co.length?'<input type="checkbox" id="ckAll" title="Выбрать все / снять все"'+(allOn?' checked':'')+'>':'')+'</th><th>№</th><th>Заказ</th><th class="num">Кол-во</th>'+(ONLY_REPAIR?'':'<th title="В какой колонке доски сейчас стоит заказ">Колонка</th>')+'<th class="num" title="'+(supplierKey!=='cash'?'С налогом выбранной компании':'Без налога')+'">Сумма</th><th>Счёт</th><th>Оплата</th><th>Сдали</th><th>Акт</th><th>Дата</th><th>История</th><th></th></tr></thead><tbody>';
       function chip(o, field, label, active, title){
@@ -651,7 +672,11 @@
           '<td class="num">'+((!o.isRepair && (BILLED[o.cardId]||[]).length && o.bill>0)
             ? ('<span title="Сумма по действующему счёту №'+esc((BILLED[o.cardId]||[]).join(', №'))+'">'+money(o.bill)+' ₸</span>'+
                ((o.total>0 && (o.bill<o.total-1 || o.bill>o.total*1.17)) ? '<br><span class="small muted" style="text-decoration:line-through" title="Сумма по расчёту карточки">'+money(o.total)+' ₸</span>' : ''))
-            : money(o.total*((o.paid&&!needsInv(o))?1:kFor(o)))+(o.taxIncluded&&!o.paid?' <span class="muted" title="Этот заказ посчитан со включённым налогом — повторно налог не добавляется">₸*</span>':' ₸'))+
+            : (sumEditable(o)
+                ? (FIT_BUSY[o.cardId] ? '<span class="muted">подгоняю расчёт…</span>'
+                   : '<input type="number" min="0" step="1" class="osum" data-id="'+esc(o.cardId)+'" value="'+Math.ceil(o.total*kFor(o)-1e-9)+'" title="Цена заказа клиенту, с налогом выбранной компании. Впишите договорную цену — расчёт заказа подгонится сам (меняются цены работ, материалы остаются). Сотрите число — вернутся тарифные цены." style="width:120px;text-align:right"> ₸')
+                : (money(o.total*((o.paid&&!needsInv(o))?1:kFor(o)))+(o.taxIncluded&&!o.paid?' <span class="muted" title="Этот заказ посчитан со включённым налогом — повторно налог не добавляется">₸*</span>':' ₸')+
+                   (!supplierKey&&!o.paid&&!o.isRepair?'<br><span class="small muted">без налога — выберите компанию</span>':''))))+
             ((+o.discount>0)?' <span class="small" style="color:#e8c07d" title="Уступка '+money(o.discount)+' ₸ — спеццена в расчёте; в счёте клиенту итоговая цена, скидка не показывается">−'+Math.round(o.discount/(o.total+o.discount)*100)+'%</span>':'')+'</td>'+
           '<td>'+chip(o,'invoiceSent','выслан',true,'Счёт отправлен клиенту — отмечает тот, кто отправил')+'</td>'+
           '<td>'+chip(o,'paid','оплачен',cashOk,cashOk?'Клиент заплатил наличными':'Оплату по безналу отмечает бухгалтер')+'</td>'+
@@ -743,6 +768,8 @@
       [].forEach.call(document.querySelectorAll('.ck'), function(c){ c.checked=on; });
       updateGrand();
     });
+    [].forEach.call(document.querySelectorAll('.osum'), function(q){ var go=function(){ var id=q.getAttribute('data-id'), o=ALL_ORDERS.filter(function(x){return x.cardId===id;})[0]; if(o) fitOrder(o,q.value); };
+      q.addEventListener('change',go); q.addEventListener('keydown',function(e){ if(e.key==='Enter'){ e.preventDefault(); q.blur(); } }); });
     [].forEach.call(document.querySelectorAll('.qn'), function(q){ q.addEventListener('input', function(){ var id=this.getAttribute('data-id'), v=Math.max(1,+this.value||1); var o=ALL_ORDERS.filter(function(x){return x.cardId===id;})[0]; if(o) o.qty=v; }); });
     [].forEach.call(document.querySelectorAll('.relink'), function(b){ b.addEventListener('click', function(){ relink(this.getAttribute('data-id')); }); });
     var ot=document.getElementById('orphToggle');

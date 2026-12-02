@@ -130,7 +130,7 @@
         var left=document.createElement('div');
         if (d && d.total!=null){
           left.className='total';
-          left.innerHTML='Итого: <b>'+fmt(d.total)+' ₸</b><div class="muted">с налогом '+(Math.round((d.taxRate||0.16)*100))+'% · обновлено '+(d.savedAt? new Date(d.savedAt).toLocaleDateString('ru-RU'):'')+'</div>';
+          left.innerHTML='Итого: <b>'+fmt(d.total)+' ₸</b><div class="muted">сумма без учёта налогов и остальных надбавок · обновлено '+(d.savedAt? new Date(d.savedAt).toLocaleDateString('ru-RU'):'')+'</div>';
         } else {
           left.className='muted';
           left.textContent='Расчёт ещё не сделан.';
