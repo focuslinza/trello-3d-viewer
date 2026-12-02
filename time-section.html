@@ -23,6 +23,12 @@
     .fill.cur { background:var(--bar-cur); }
     .total { margin-top:8px; padding-top:6px; border-top:1px solid var(--line); font-size:12px; color:var(--muted); }
     .err { font-size:12px; color:var(--muted); padding:6px 2px; }
+    /* время по стадиям производства — под строкой «В производстве» */
+    .row.sub { padding:2px 2px; }
+    .row.sub .lname { font-weight:500; font-size:12.5px; padding-left:16px; color:var(--muted); }
+    .row.sub .lname.on { color:var(--txt); font-weight:600; }
+    .row.sub .track { height:6px; }
+    .row.sub .fill { background:#7fbf9a; } .row.sub .fill.cur { background:#1f845a; }
   </style>
 </head>
 <body>
@@ -86,10 +92,12 @@
         var card=res[0], lists=res[1]||[];
         var cardId=card.id;
 
-        return fetch(actionsUrl(cardId)).then(function(r){
+        var stP=fetch(window.WORKER_URL.replace(/\/$/,'')+'/stage-times?cardId='+encodeURIComponent(cardId)).then(function(r){ return r.json(); }).catch(function(){ return null; });
+        return Promise.all([fetch(actionsUrl(cardId)).then(function(r){
           if (!r.ok) return r.text().then(function(txt){ throw new Error('('+r.status+') '+txt); });
           return r.json();
-        }).then(function(actions){
+        }), stP]).then(function(both){
+          var actions=both[0], STG=(both[1]&&both[1].ok&&both[1].stages)||[];
           var now=Date.now();
           var result=computeDurations(actions||[], cardCreatedMs(cardId), now);
 
@@ -127,6 +135,15 @@
               '<div class="right"><span class="time">'+fmt(r.ms)+'</span>'+
               '<span class="track"><span class="fill'+(r.current?' cur':'')+'" style="width:'+pct+'%"></span></span>'+
               '</div></div>';
+            // ВРЕМЯ ПО СТАДИЯМ (просьба Асхата, 02.12.2026): под «В производстве» — резка, гибка, сварка, шлейфовка/сборка
+            if(/производств/i.test(r.name) && STG.length){
+              STG.forEach(function(g){
+                var p2 = totalMs>0 && g.ms>0 ? Math.max(2, Math.round(g.ms/totalMs*100)) : 0;
+                html+='<div class="row sub"><div class="lname'+(g.cur?' on':'')+'">'+(g.cur?'<span class="dot"></span>':'')+esc(g.label)+(g.done?' ✓':'')+'</div>'+
+                  '<div class="right"><span class="time">'+(g.wait?'ещё не дошёл':(g.ms>0?fmt(g.ms):(g.done?'сразу':'—')))+'</span>'+
+                  '<span class="track"><span class="fill'+(g.cur?' cur':'')+'" style="width:'+p2+'%'+(p2?'':';min-width:0')+'"></span></span></div></div>';
+              });
+            }
           });
           html+='<div class="total">Всего на карточке: '+fmt(totalMs)+'  ·  точка = текущая колонка</div>';
           root.innerHTML=html;
