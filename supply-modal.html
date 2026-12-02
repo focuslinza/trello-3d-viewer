@@ -188,9 +188,21 @@
     var SUP_COLS=[ {key:'new',title:'Новая заявка'}, {key:'work',title:'В работе'}, {key:'bought',title:'Куплено'} ];
     function reqCol(r){ return r.status==='given' ? 'bought' : r.status; } // «выдано» живёт в колонке «Куплено»
 
+    // «ЗАЯВКИ В СРОК» — темп снабжения (решение Асхата, 02.12.2026): отдельное число, не в деньгах
+    var REQ_KPD=null;
+    function loadReqKpd(){ var tk=''; try{ tk=localStorage.getItem('ms_board_token')||''; }catch(e){}
+      fetch(WORKER+'/kpd',{credentials:'include',headers:{'X-MS-Token':tk}}).then(function(r){return r.json();}).then(function(j){ var x=j&&j.ok&&j.stages&&j.stages.req; var ch=JSON.stringify(x||null)!==JSON.stringify(REQ_KPD); REQ_KPD=x||null; if(ch&&TAB==='req'&&!document.querySelector('.ovl,.modal-bg,#stkDlg,#stkPick')) render(); }).catch(function(){}); }
+    setTimeout(loadReqKpd,900); setInterval(loadReqKpd,60000);
+    function reqKpdLine(){
+      var x=REQ_KPD; if(!x||!x.q) return '';
+      var q=x.q, col=q.pct==null?'#626f86':q.pct>=100?'#1f845a':q.pct>=50?'#b26a00':'#c9372c';
+      return '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 10px;font-size:13px">'+
+        '<span title="Доля заявок, закрытых вовремя: срочная — за 1 день, обычная — за 3 дня от создания до «Куплено»" style="padding:2px 9px;border-radius:9px;background:'+col+';color:#fff;font-weight:700;white-space:nowrap">Заявки в срок: '+(q.pct==null?'—':q.pct+'/100')+'</span>'+
+        '<span class="muted">сегодня закрыто '+q.closed+(q.closed?', из них в срок '+q.ok:'')+(q.over?' · <b style="color:var(--red)">висят просроченными: '+q.over+'</b>':' · просроченных нет')+'</span></div>';
+    }
     function renderReq(){
       var canMove = CAN_SUPPLY||IS_ADMIN;
-      var h='<div class="board">';
+      var h=reqKpdLine()+'<div class="board">';
       SUP_COLS.forEach(function(c,ci){
         var cards=REQS.filter(function(r){ return reqCol(r)===c.key && r.status!=='rejected'; });
         h+='<div class="col" data-col="'+c.key+'"><div class="colhd"><span class="t">'+c.title+'</span><span class="n">'+cards.length+'</span></div>';

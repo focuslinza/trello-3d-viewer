@@ -68,7 +68,7 @@
         if(!j||j.error){ body.textContent=(j&&j.error)||'Не удалось загрузить'; return; }
         body.className=''; body.innerHTML='<div id="kpdBox"></div>'+(KIND==='supply'?supply(j):prod(j));
         // КПД по дням: производство — инженеры (заявки), резка, гибка, сварка, шлейфовка/сборка; снабжение — отстойник
-        try{ window.kpdBlock(document.getElementById('kpdBox'), WORKER, f, t, KIND==='supply'?['sump']:['eng','cut','bend','weld','assembly']); }catch(e){}
+        try{ window.kpdBlock(document.getElementById('kpdBox'), WORKER, f, t, KIND==='supply'?['sump','req']:['eng','cut','bend','weld','assembly']); }catch(e){}
       }).catch(function(e){ body.textContent='Нет связи: '+(e&&e.message||e); });
   }
   var FAULT={ worker:'цех', client:'клиент', mixed:'цех + клиент' };
