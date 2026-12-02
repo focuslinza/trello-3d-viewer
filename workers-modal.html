@@ -396,6 +396,14 @@
         '<div style="font-size:12px;color:#9fadbc">Телефон</div><input id="lgPh" type="tel" placeholder="+7 7xx xxx xx xx" value="'+(String(w.phone||'').replace(/"/g,'&quot;')||'+7')+'" style="width:100%;box-sizing:border-box;margin:4px 0 10px">'+
         '<div style="font-size:12px;color:#9fadbc">Пароль (не короче 8 знаков)</div><input id="lgPw" type="text" autocomplete="off" style="width:100%;box-sizing:border-box;margin:4px 0 6px">'+
         '<div id="lgEr" style="color:#fd9891;font-size:12.5px;min-height:16px"></div>'+
+        // ВХОД ПО ССЫЛКЕ (решение Асхата, 02.12.2026): пароль, набранный руководителем, работники вводили не так (раскладка, большая буква,
+        // пробел) и не могли войти. Теперь руководитель даёт ссылку и код — человек входит и задаёт пароль сам.
+        '<div style="margin:6px 0 4px;padding:10px 12px;border:1px solid #2f6f4f;border-radius:10px;background:rgba(37,211,102,.08)">'+
+          '<div style="font-size:13px;font-weight:700;margin-bottom:4px">Надёжнее — без пароля</div>'+
+          '<div style="font-size:12px;color:#9fadbc;line-height:1.45;margin-bottom:8px">Система даст одноразовую ссылку и код из 6 цифр. Сотрудник откроет ссылку (или введёт телефон и код на странице входа), войдёт и сам задаст свой пароль.</div>'+
+          '<button id="lgLink" type="button" style="background:#25d366;color:#fff;border-color:#25d366">Получить ссылку для входа</button>'+
+          '<div id="lgLinkOut" style="margin-top:8px"></div></div>'+
+        '<div style="font-size:12px;color:#9fadbc;margin-top:8px">Или задайте пароль сами (поле «Пароль» выше):</div>'+
         '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px"><button id="lgNo" type="button">Отмена</button><button id="lgOk" type="button" style="background:#25d366;color:#fff;border-color:#25d366">Сохранить вход</button></div></div>';
       document.body.appendChild(o);
       o.addEventListener('click',function(e){ if(e.target===o) o.remove(); });
@@ -407,6 +415,20 @@
           t.value='+7'+b; }
         f(); t.addEventListener('input',f); })(document.getElementById('lgPh'));
       document.getElementById('lgPh').focus();
+      document.getElementById('lgLink').onclick=function(){
+        var b=this, er=document.getElementById('lgEr'), out=document.getElementById('lgLinkOut'); b.disabled=true; er.textContent='';
+        fetch(WORKER+'/worker-login-link',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'include',
+          body:JSON.stringify({workerId:w.id, phone:document.getElementById('lgPh').value, adminToken:ADMIN_TOKEN()})})
+          .then(function(r){return r.json();}).then(function(j){
+            b.disabled=false; if(!j||j.error){ er.textContent=(j&&j.error)||'не получилось'; return; }
+            w.phone=j.phone; b.textContent='Получить новую ссылку';
+            var text='Вход в систему TTMS: '+j.url+'\nОткройте ссылку и нажмите «Войти» — дальше зададите свой пароль.\nЕсли ссылка не открывается: mes.ttms.kz/login → «Войти по коду», телефон +'+j.phone+', код '+j.code+'.\nДействует '+j.days+' дня, один раз.';
+            out.innerHTML='<div style="font-size:12.5px;line-height:1.5"><b>Ссылка:</b> <span style="word-break:break-all;user-select:all">'+esc(j.url)+'</span><br><b>Код:</b> <span style="font-size:18px;font-weight:800;letter-spacing:2px;user-select:all">'+esc(j.code)+'</span> <span style="color:#9fadbc">· действует '+j.days+' дня, один раз</span></div>'+
+              '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button id="lgCopy" type="button">Скопировать сообщение</button><a id="lgWa" target="_blank" rel="noopener" href="https://wa.me/'+encodeURIComponent(j.phone)+'?text='+encodeURIComponent(text)+'" style="display:inline-block;padding:6px 12px;border:1px solid #25d366;border-radius:7px;color:#25d366;text-decoration:none;font-size:13px">Отправить в WhatsApp</a></div>';
+            document.getElementById('lgCopy').onclick=function(){ var me=this; try{ navigator.clipboard.writeText(text).then(function(){ me.textContent='Скопировано ✓'; },function(){ prompt('Скопируйте сообщение:',text); }); }catch(e){ prompt('Скопируйте сообщение:',text); } };
+            acc.className='acct ok'; acc.textContent='✔ вход · '+j.phone+' · сменить пароль';
+          }).catch(function(e){ b.disabled=false; er.textContent='Сеть: '+(e&&e.message||e); });
+      };
       document.getElementById('lgOk').onclick=function(){
         var b=this, er=document.getElementById('lgEr'); b.disabled=true; er.textContent='';
         fetch(WORKER+'/worker-login-set',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'include',
