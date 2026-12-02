@@ -1370,6 +1370,8 @@
         return out;
       }).then(function(out){
         if(!out || !out.ok) throw new Error((out&&out.error)||'не записано');
+        // расчёт сохранён — доска сразу перечитывает данные, цена в шапке карточки обновляется без ожидания
+        try{ (window.top||window.parent).postMessage({ms:'changed'},'*'); }catch(e){}
         // в данные карточки — только итог (лимит Trello 4096 символов); весь расчёт — в базе
         var cd=calcData; try{ if(JSON.stringify(calcData).length>3800) cd={ subtotal:calcData.subtotal, taxRate:calcData.taxRate, taxAmount:calcData.taxAmount, total:calcData.total, savedAt:calcData.savedAt, inDb:true }; }catch(e){}
         return t.set('card','shared','calcData',cd).catch(function(){}).then(function(){ return out; });
