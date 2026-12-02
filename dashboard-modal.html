@@ -7,6 +7,7 @@
   <script src="https://p.trellocdn.com/power-up.min.js"></script>
   <script src="./config.js"></script>
   <script src="./calc-engine.js?v=24"></script>
+  <script src="./fold.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.5.0/chart.umd.min.js"></script>
   <style>
     :root{ --bg:#1d2125; --bg2:#22272b; --line:#3c444c; --txt:#e6edf3; --muted:#9fadbc; --accent:#4f7cff; --green:#3aa657; --red:#d4574e; --amber:#c99a3a; }
@@ -598,6 +599,8 @@
       h+='<div class="sec">'+renderTab()+'</div>';
       document.getElementById('app').innerHTML=h;
       var bb=document.getElementById('backToReports'); if(bb) bb.onclick=function(){ tab='people'; render(); };
+      // категории «Цен» сворачиваются (02.12.2026); «Сохранить цены» внизу всегда на виду
+      try{ if(!window.__foldPr){ window.__foldPr=window.msFold(document.getElementById('app'),{ ns:'prices', head:'h3', stop:'.savebar', on:function(){ return tab==='pricing'; } }); } else window.__foldPr(); }catch(e){}
     } else {
       var T=DATA.totals||{};
       h+='<div class="sec">'+periodBar();
@@ -1218,6 +1221,8 @@
       });
       wrapEl.appendChild(sec); ov.remove();
     });
+    // категории «Настроек» сворачиваются (02.12.2026)
+    try{ [].forEach.call(wrapEl.querySelectorAll('.sec > div:first-child'),function(x){ x.classList.add('setHead'); }); window.msFold(wrapEl,{ ns:'settings', head:'.setHead' }); }catch(e){}
   }
   // переключение периода: открытый раздел «за период» перезагружается с новыми датами
   var _origRender=render;

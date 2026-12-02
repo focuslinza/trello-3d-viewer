@@ -7,6 +7,7 @@
   <script src="./trello-shim.js"></script>
   <script src="./config.js"></script>
   <script src="./kpd-block.js"></script>
+  <script src="./fold.js"></script>
   <style>
     :root{ --bg:#1d2125; --bg2:#22272b; --bg3:#282e33; --line:#3a414a; --txt:#c7d1db; --muted:#9fadbc; --blue:#4f7cff; --green:#4bce97; --red:#f28b82; --amber:#e8c07d; --purple:#c9a8ff; }
     html,body{margin:0;padding:0;background:var(--bg);color:var(--txt);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;font-size:14px}
@@ -198,7 +199,7 @@
     function tbl(rows){ return '<table style="width:100%;border-collapse:collapse;font-size:12.5px">'+rows.map(function(r){
       return '<tr><td style="padding:4px 6px;border-bottom:1px solid var(--line)">'+r[0]+'</td>'+
              '<td style="padding:4px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap">'+r[1]+'</td></tr>'; }).join('')+'</table>'; }
-    function sect(t,inner){ return '<div style="margin-top:14px"><div style="font-weight:700;margin-bottom:6px">'+t+'</div>'+inner+'</div>'; }
+    function sect(t,inner){ return '<div style="margin-top:14px"><div class="anHead" style="font-weight:700;margin-bottom:6px">'+t+'</div>'+inner+'</div>'; }
     // ---------- по клиентам: сколько заказов, когда, на какую сумму, сколько оплачено и что не дошло до сделки ----------
     var CL=[];
     function dmy(d){ return d&&d.length>=10 ? (d.slice(8,10)+'.'+d.slice(5,7)+'.'+d.slice(2,4)) : '—'; }
@@ -320,6 +321,8 @@
         document.getElementById('anBody').innerHTML='<div id="kpdBox"></div>'+h;
         // КПД продаж по дням (видит руководитель; у остальных блока нет)
         try{ window.kpdBlock(document.getElementById('kpdBox'), WORKER, f, tt, ['sales']); }catch(e){}
+        // категории аналитики продаж сворачиваются (02.12.2026)
+        try{ if(!window.__foldAn) window.__foldAn=window.msFold(document.getElementById('anBody'),{ ns:'an-sales', head:'.anHead, h4' }); else window.__foldAn(); }catch(e){}
         [].forEach.call(document.querySelectorAll('#anBody [data-mgr]'),function(x){ x.onclick=function(e){ e.preventDefault(); var id=this.getAttribute('data-mgr'); if(!id) return; AN_MGR=id; loadAnalytics(); }; });
         loadClients(f,tt);
       }).catch(function(e){ document.getElementById('anMsg').textContent='Ошибка: '+e.message; });
