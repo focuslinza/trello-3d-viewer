@@ -1052,6 +1052,10 @@
         if(i.mzOtHours!=null&&+i.mzOtHours>0) document.getElementById('mzOtH').value=i.mzOtHours;
         if(i.mzOtPeople!=null&&+i.mzOtPeople>0) document.getElementById('mzOtP').value=i.mzOtPeople;
         (i.extraLines||[]).forEach(function(x){ extraLinesEl.appendChild(makeExtraRow(x)); });
+        // цена поставлена менеджером без расчёта — предупреждаем инженера, чтобы работы не легли поверх неё
+        try{ if((i.extraLines||[]).some(function(x){ return x&&x.name==='Договорная цена (без расчёта)'; }) && !t.arg('autofit')){ var aw=document.createElement('div'); aw.className='paidWarn';
+          aw.innerHTML='⚠ Цена этого заказа поставлена в окне «КП / счёт» <b>без расчёта</b> — строкой «Договорная цена (без расчёта)» в разделе «Прочее». Внесите работы и материалы, сохраните, а затем в окне «КП / счёт» заново впишите цену заказа: эта строка уберётся сама, и цена ляжет на работы. Пока строка стоит, работы прибавляются к ней сверху.';
+          var pwc=document.getElementById('paidWarning'); pwc.parentNode.insertBefore(aw,pwc.nextSibling); } }catch(e){}
         SAVED_ENG = (i.engCoef!=null) ? (+i.engCoef||0) : 0;
         // расчёт без признака режима — значит сделан до перехода на новую базу.
         // Режим влияет только на формулы; в интерфейсе о нём не говорим —
@@ -1471,8 +1475,12 @@
       setTimeout(function(){ post({ok:false,err:'калькулятор не ответил за 40 секунд'}); },40000);
       var cid=ctx.cardId||t.arg('cardId');
       fetch(WORKER+'/dxf-get?prune=1&cardId='+encodeURIComponent(cid)).then(function(r){return r.json();}).then(function(jd){ if(jd&&jd.ok) dxfMetrics=applyItems(jd.metrics||{}, jd.items, jd.attNames); }).catch(function(){}).then(function(){
+        // ДОГОВОРНАЯ ЦЕНА БЕЗ РАСЧЁТА (решение Асхата, 02.12.2026): менеджер знает примерную цену, а работ в расчёте ещё нет —
+        // подгонять нечего. Тогда цена ставится отдельной строкой «Договорная цена (без расчёта)» в «Прочем»: она входит в сумму
+        // и налог, но не в сдельную зарплату. Когда инженер внесёт работы, при следующей подгонке строка убирается сама.
+        var ADJ='Договорная цена (без расчёта)';
+        [].slice.call(extraLinesEl.children).forEach(function(r){ if(r._read().name===ADJ) r.remove(); });
         recompute();
-        if(!opLines.children.length && !matLines.children.length && !cmpLines.children.length){ post({ok:false,err:'в расчёте заказа нет строк — сначала заполните калькулятор'}); return; }
         if(AF==='reset'){ document.getElementById('fitClear').click(); }
         else {
           var target=Math.round(+AF); if(!(target>0)){ post({ok:false,err:'сумма не указана'}); return; }
@@ -1482,7 +1490,17 @@
           document.getElementById('fitTarget').value=target;
           document.getElementById('fitGo').click();
           var fm=document.getElementById('fitMsg');
-          if(/blk/.test(fm.style.color||'')){ post({ok:false,err:fm.textContent||'не удалось подогнать'}); return; }
+          if(/blk/.test(fm.style.color||'') && /Нет строк/.test(fm.textContent||'')){
+            var G=function(){ var tt=CALC.compute(gather()).total; return mult===1?Math.round(tt):Math.ceil(tt*mult); };
+            var t0=CALC.compute(gather()).total, need=Math.round((target/mult-t0)*100)/100;
+            if(!(need>0)){ post({ok:false,err:'материалы и прочие строки расчёта уже стоят '+fmt(mult===1?Math.round(t0):Math.ceil(t0*mult))+' ₸ — это больше вписанной цены, а работ, которые можно удешевить, в расчёте нет'}); return; }
+            var row=makeExtraRow({name:ADJ,amount:need}); extraLinesEl.appendChild(row);
+            var xs=row.querySelector('.xsum'), v=need;
+            for(var st=0; st<400 && G()!==target; st++){ v=Math.round((v+(G()<target?0.01:-0.01))*100)/100; xs.value=v; }
+            recompute();
+            if(G()!==target){ row.remove(); recompute(); post({ok:false,err:'не удалось выйти ровно на эту сумму'}); return; }
+          }
+          else if(/blk/.test(fm.style.color||'')){ post({ok:false,err:fm.textContent||'не удалось подогнать'}); return; }
         }
         document.getElementById('btnSave').click();
       });
