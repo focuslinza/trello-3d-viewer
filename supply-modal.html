@@ -450,10 +450,11 @@
           body:JSON.stringify({ name:(NEWCAT?'В калькулятор: ':'')+name, qty:document.getElementById('sQty').value.trim(),
             comment:[ NEWCAT?('📋 Нужно внедрить цену в раздел «Цены материалов» ('+(NEWCAT==='mat'?'материал':'компонент')+', ед.: '+((document.getElementById('sUnit')||{}).value||'')+')'):'',
                       ORDER_TAG, document.getElementById('sComment').value.trim()].filter(Boolean).join('. '), link:document.getElementById('sLink').value.trim(),
-            orderNumber:ORDER_NO, orderCardId:ORDER_CARD,
+            orderNumber:ORDER_NO, orderCardId:ORDER_CARD, noSump:NEWCAT?1:0,
             urgent:document.getElementById('sUrgent').checked?1:0, byMemberId:ME.id, byName:ME.name })})
         .then(function(r){return r.json();}).then(function(j){
           if(!j||!j.ok) throw new Error((j&&j.error)||'сервер не подтвердил');
+          if(j.sump) alert('Заявка подана. Заказ'+(ORDER_NO?' №'+ORDER_NO:'')+' возвращён в «Отстойник» — в работу его снова выпустит снабжение, когда материал будет.');
           var files=PICKED.sFiles||[];
           return files.length ? uploadFiles(j.id, files, msg) : null;
         }).then(function(){ if (QUICK) { quickClose(); return; } closeSupOvl(); loadAll(); })
