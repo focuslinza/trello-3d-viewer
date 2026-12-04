@@ -27,7 +27,17 @@
     .tn .tl.on{color:#4bce97;font-weight:600}
     .tn .tl input{accent-color:#4bce97;transform:translateY(1px)}
     .tn .th{font-weight:400;font-size:11.5px;color:var(--muted)}
-    .tn .tg{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.3px}
+    .tn .tg{font-size:13px;color:var(--txt);font-weight:600;cursor:pointer}
+    .tn.t0{margin-top:3px;padding:4px 0}
+    .tn.t0>.tl,.tn.t0>.tg{font-size:14px}
+    .tn .tc{display:inline-block;width:18px;text-align:center;cursor:pointer;color:var(--muted);font-size:12px;user-select:none}
+    .tn .tc:hover{color:var(--txt)}
+    .tn .tc0{display:inline-block;width:18px}
+    .tn .tcnt{font-size:11px;color:var(--muted);border:1px solid var(--line);border-radius:10px;padding:0 7px;margin-left:6px;white-space:nowrap;cursor:pointer}
+    .tn .tcnt.some{color:#1f845a;border-color:#4bce97;font-weight:600}
+    .tk[hidden]{display:none}
+    .tbar{font-size:12px;margin:0 0 5px;color:var(--muted)}
+    .tbar a{color:#4f7cff;text-decoration:none}
     .chipcb{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:14px;padding:4px 10px;font-size:12px;cursor:pointer;user-select:none;background:var(--bg);color:var(--muted)}
     .chipcb input{display:none}
     .chipcb.on{border-color:#2e5c44;background:#1c3329;color:#4bce97}
@@ -99,16 +109,20 @@
   // системы. Дочерняя ветка работает только вместе с родительской (поставили ребёнка — родитель
   // ставится сам; сняли родителя — снимаются дети). Выбрали шаблон должности — древо отмечается само.
   var TREE=[
-    {t:'pm',k:'can_assign',label:'Назначает ответственных в карточках',hint:'кнопка «Участники» в карточке: отмечает сотрудников галочками; без этого права назначает только учредитель'},
     {t:'pm',k:'can_dashboard',label:'Панель руководителя',hint:'отметьте разделы ниже; не отмечен ни один — открыты все',kids:[
       {t:'pm',k:'dash_fin',label:'Финансы',hint:'остаток до налогов, заработок по участкам, постоянные расходы'},
+      {t:'grp',label:'Аналитика',hint:'вкладка «Аналитика»: показываются только отмеченные разделы',kids:[
+        {t:'pm',k:'dash_an_sales',label:'Аналитика продаж',hint:'воронка, конверсия, клиенты, КПД продаж'},
+        {t:'pm',k:'dash_an_prod',label:'Аналитика производства',hint:'КПД инженеров и участков цеха по дням'},
+        {t:'pm',k:'dash_an_supply',label:'Аналитика снабжения',hint:'КПД «Отстойника» и «Заявки в срок»'}]},
       {t:'pm',k:'dash_prices',label:'Цены',hint:'цены материалов и работ, коэффициенты'},
-      {t:'pm',k:'dash_positions',label:'Должности',hint:'права, участки, колонки, оклады'},
-      {t:'pm',k:'dash_staff',label:'Сотрудники',hint:'люди, оклады, входы, заявки на вход'},
-      {t:'pm',k:'dash_tabel',label:'Табель',hint:'явка и время'},
-      {t:'pm',k:'dash_settings',label:'Настройки',hint:'своя доска, здоровье системы, резервные копии'},
+      {t:'grp',label:'HR',hint:'вкладка «HR»',kids:[
+        {t:'pm',k:'dash_tabel',label:'Табель',hint:'явка и время'},
+        {t:'pm',k:'dash_positions',label:'Должности',hint:'права, участки, колонки, оклады'},
+        {t:'pm',k:'dash_staff',label:'Сотрудники',hint:'люди, оклады, входы, заявки на вход'},
+        {t:'pm',k:'can_hr',label:'Картотека',hint:'личные дела сотрудников'}]},
       {t:'pm',k:'dash_rules',label:'Правила',hint:'список автоматических правил системы; менять сроки и пороги может только учредитель'},
-      {t:'pm',k:'can_hr',label:'Картотека',hint:'личные дела сотрудников'}]},
+      {t:'pm',k:'dash_settings',label:'Настройки',hint:'своя доска, здоровье системы, резервные копии'}]},
     {t:'pm',k:'can_invoice',label:'Бухгалтерия',hint:'заказы, счета, оплаты, зарплаты, ремонт, обеды, брак',kids:[
       {t:'pm',k:'can_confirm_pay',label:'Вносит и подтверждает оплаты',hint:'сверяет с банком; подтверждает и отменяет оплаты'},
       {t:'pm',k:'can_issue_invoice',label:'Выставляет счета на оплату',hint:'«Счёт на оплату» в карточке заказа'},
@@ -125,19 +139,23 @@
       {t:'pm',k:'can_supply',label:'Снабжение (полностью)',hint:'закупки, склад, цены материалов, наличные, инструмент'},
       {t:'pm',k:'can_metal_have',label:'Потенциальная потребность по металлу',hint:'видит только эту вкладку в «Снабжении» и вписывает, сколько листов и труб лежит в цехе; остальное снабжение не открывает — например, оператору станка'},
       {t:'pm',k:'can_stock',label:'Ведёт склад',hint:'в «Снабжении» видит вкладку «Склад» и потребность по металлу, вносит приход и расход, правит остатки по факту'}]},
-    {t:'pm',k:'is_observer',label:'Наблюдатель (внешний человек)',hint:'видит только отдельную страницу: отмеченные ниже колонки и заказы указанных компаний, изменить ничего не может; все остальные права у него не действуют'},
     {t:'grp',label:'Цех — участки работ',kids:[
       {t:'st',k:'cut',label:'Резка'},{t:'st',k:'bend',label:'Гибка'},{t:'st',k:'weld',label:'Сварка'},
       {t:'st',k:'assembly',label:'Сборка / шлейф'},{t:'st',k:'montazh',label:'Монтаж'},
       {t:'pm',k:'can_stage_any',label:'Закрывает любую стадию производства',hint:'директор, начальник цеха: нажимает «готово» на любой стадии и меняет маршрут заказа (добавляет или убирает стадию). Рабочему это не нужно — он закрывает свой участок, отмеченный выше'},
       {t:'pm',k:'ntf_all_stages',label:'Уведомления по всем стадиям',hint:'общий экран цеха: звук и плашка, когда заказ пришёл на любую стадию. Рабочему не нужно — он получает уведомления по своему участку'}]},
-    {t:'pm',k:'can_timesheet',label:'Табель (заполняет)',hint:'бухгалтер видит табель и без этого'},
     {t:'st',k:'repair',label:'Ремонт',hint:'доска ремонтов',kids:[
       {t:'pm',k:'can_see_repair_cost',label:'Видит стоимость ремонтов'},
       {t:'pm',k:'can_issue_repair_invoice',label:'Счета по ремонту'},
       {t:'pm',k:'is_repair_agent',label:'Агент ремонта — не сотрудник, от завода (бонус за заявку)'}]},
-    {t:'pm',k:'no_timesheet',label:'Не в табеле (внештатный)',hint:'агент, подрядчик — платим за результат'},
-    {t:'pm',k:'can_mobile',label:'Вход с телефона',hint:'ttms.kz открывается и с телефона; без галочки — только с компьютера в цеху'}
+    {t:'grp',label:'Табель и учёт времени',kids:[
+      {t:'pm',k:'can_timesheet',label:'Табель (заполняет)',hint:'бухгалтер видит табель и без этого'},
+      {t:'pm',k:'no_timesheet',label:'Не в табеле (внештатный)',hint:'агент, подрядчик — платим за результат'}]},
+    {t:'grp',label:'Доска и вход',kids:[
+      {t:'pm',k:'can_assign',label:'Назначает ответственных в карточках',hint:'кнопка «Участники» в карточке: отмечает сотрудников галочками; без этого права назначает только учредитель'},
+      {t:'pm',k:'can_mobile',label:'Вход с телефона',hint:'ttms.kz открывается и с телефона; без галочки — только с компьютера в цеху'}]},
+    {t:'grp',label:'Внешний доступ',kids:[
+      {t:'pm',k:'is_observer',label:'Наблюдатель (внешний человек)',hint:'видит только отдельную страницу: отмеченные ниже колонки и заказы указанных компаний, изменить ничего не может; все остальные права у него не действуют'}]}
   ];
   var TEMPLATES=[
     {name:'Бухгалтер',duties:'Счета, оплаты (сверка с банком и подтверждение), статусы заказов, проверка зарплат и табеля',pm:['can_invoice','can_confirm_pay','can_issue_invoice','can_see_repair_cost','can_issue_repair_invoice'],st:[]},
@@ -149,17 +167,35 @@
     {name:'Ремонтник',duties:'Ремонт изделий: работы, фото, детали',pm:[],st:['repair']},
     {name:'Агент ремонта',duties:'Не сотрудник: человек от завода-клиента, отправляет изделия в ремонт; бонус за оформленную заявку',pm:['is_repair_agent','no_timesheet'],st:['repair']}
   ];
+  // ДРЕВО ДОСТУПА (решение Асхата, 04.12.2026): категории раскрываются и сворачиваются, как устроена сама система:
+  // Панель руководителя → Аналитика → Аналитика продаж… У свёрнутой категории видно, сколько внутри отмечено.
+  var TOPEN={}; try{ TOPEN=JSON.parse(localStorage.getItem('ms_pos_tree')||'{}')||{}; }catch(e){ TOPEN={}; }
   function treeHtml(p){
     var perms=p.perms||{}, stages=p.stages||[];
     function on(n){ return n.t==='pm' ? !!perms[n.k] : n.t==='st' ? stages.indexOf(n.k)>=0 : false; }
     function node(n, parentKey, depth){
-      var id=n.t+':'+(n.k||n.label);
-      var row='<div class="tn" style="margin-left:'+(depth*22)+'px">'+
-        (n.t==='grp' ? '<span class="tg">'+esc(n.label)+'</span>' :
-          '<label class="tl'+(on(n)?' on':'')+'" title="'+esc(n.hint||'')+'"><input type="checkbox" class="'+n.t+'" value="'+esc(n.k)+'" data-id="'+esc(id)+'"'+(parentKey?' data-parent="'+esc(parentKey)+'"':'')+(on(n)?' checked':'')+'> '+esc(n.label)+(n.hint?' <span class="th">— '+esc(n.hint)+'</span>':'')+'</label>')+'</div>';
-      return row+(n.kids||[]).map(function(c){ return node(c, n.t==='grp'?parentKey:id, depth+1); }).join('');
+      var id=n.t+':'+(n.k||n.label), has=!!(n.kids&&n.kids.length), open=!!TOPEN[id];
+      var row='<div class="tn'+(has?' tp':'')+(depth===0?' t0':'')+'" style="margin-left:'+(depth*22)+'px">'+
+        (has ? '<span class="tc" data-tog="'+esc(id)+'" title="Раскрыть / свернуть">'+(open?'▾':'▸')+'</span>' : '<span class="tc0"></span>')+
+        (n.t==='grp' ? '<span class="tg" data-tog="'+esc(id)+'"'+(n.hint?' title="'+esc(n.hint)+'"':'')+'>'+esc(n.label)+'</span>' :
+          '<label class="tl'+(on(n)?' on':'')+'" title="'+esc(n.hint||'')+'"><input type="checkbox" class="'+n.t+'" value="'+esc(n.k)+'" data-id="'+esc(id)+'"'+(parentKey?' data-parent="'+esc(parentKey)+'"':'')+(on(n)?' checked':'')+'> '+esc(n.label)+(n.hint?' <span class="th">— '+esc(n.hint)+'</span>':'')+'</label>')+
+        (has?' <span class="tcnt" data-tog="'+esc(id)+'"></span>':'')+'</div>';
+      if(!has) return row;
+      return row+'<div class="tk"'+(open?'':' hidden')+' data-of="'+esc(id)+'">'+n.kids.map(function(c){ return node(c, n.t==='grp'?parentKey:id, depth+1); }).join('')+'</div>';
     }
-    return '<div class="tree">'+TREE.map(function(n){ return node(n,null,0); }).join('')+'</div>';
+    return '<div class="tbar"><a href="#" class="tall" data-open="1">развернуть всё</a> · <a href="#" class="tall" data-open="0">свернуть всё</a></div><div class="tree">'+TREE.map(function(n){ return node(n,null,0); }).join('')+'</div>';
+  }
+  // счётчик «отмечено N из M» у каждой категории: строка категории стоит прямо перед блоком её подразделов
+  function treeCount(el){
+    [].forEach.call(el.querySelectorAll('.tree .tk'),function(k){ var row=k.previousElementSibling, c=row&&row.querySelector('.tcnt'); if(!c) return;
+      var all=k.querySelectorAll('input[type=checkbox]').length, n=k.querySelectorAll('input[type=checkbox]:checked').length;
+      c.textContent=n+' из '+all; c.classList.toggle('some',n>0); });
+  }
+  function treeToggle(el, id, open){
+    [].forEach.call(el.querySelectorAll('.tree .tk'),function(k){ var kid=k.getAttribute('data-of'); if(id!=null && kid!==id) return;
+      var o=(open==null)?k.hidden:open; k.hidden=!o; if(o) TOPEN[kid]=1; else delete TOPEN[kid];
+      var c=k.previousElementSibling&&k.previousElementSibling.querySelector('.tc'); if(c) c.textContent=o?'▾':'▸'; });
+    try{ localStorage.setItem('ms_pos_tree',JSON.stringify(TOPEN)); }catch(e){}
   }
   // КЛАССЫ ПРОПУСКА (решение Асхата, 09.11.2026): класс — готовый набор прав;
   // сверх класса у должности можно отметить доп. пропуска
@@ -242,6 +278,7 @@
       else { (function down(id){ all.forEach(function(x){ if(x.getAttribute('data-parent')===id){ x.checked=false; down(x.getAttribute('data-id')); } }); })(cb.getAttribute('data-id')); }
     }
     all.forEach(function(x){ x.parentNode.classList.toggle('on', x.checked); });
+    treeCount(el);
   }
   var COMPS=[], COMP_NAME={};
   function obsChip(id){ return '<label class="chipcb on" data-cid="'+esc(id)+'">'+esc(COMP_NAME[id]||('компания '+id))+' <a href="#" class="obsrm" style="margin-left:6px;text-decoration:none;color:#c9372c">✕</a></label>'; }
@@ -268,6 +305,9 @@
     wireObs(el);
     [].forEach.call(el.querySelectorAll('.chipcb input'),function(cb){ cb.onchange=function(){ this.parentNode.classList.toggle('on',this.checked); }; });
     [].forEach.call(el.querySelectorAll('.tree input'),function(cb){ cb.onchange=function(){ treeSync(el, this); }; });
+    [].forEach.call(el.querySelectorAll('.tree [data-tog]'),function(c){ c.onclick=function(ev){ ev.preventDefault(); treeToggle(el, c.getAttribute('data-tog'), null); }; });
+    [].forEach.call(el.querySelectorAll('.tall'),function(a){ a.onclick=function(ev){ ev.preventDefault(); treeToggle(el, null, a.getAttribute('data-open')==='1'); }; });
+    treeCount(el);
     var tpl=el.querySelector('.tpl');
     if(tpl) tpl.onchange=function(){
       var t=TEMPLATES[+tpl.value]; if(!t) return;
