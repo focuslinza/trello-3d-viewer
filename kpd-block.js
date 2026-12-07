@@ -15,7 +15,7 @@
         if(!j||!j.ok){ el.innerHTML=''; return; }   // не руководитель — блока нет
         var L={}; (j.keys||[]).forEach(function(k){ L[k[0]]=k[1]; });
         var h='<h4 style="margin:18px 0 4px;font-size:14px">КПД</h4>'+
-          '<div style="opacity:.75;font-size:12.5px;line-height:1.45">План дня на участок — <b>'+money(j.plan)+' ₸</b> (это 100%). Засчитывается вся сумма заказа по счёту. '+
+          '<div style="opacity:.75;font-size:12.5px;line-height:1.45">План дня на участок — <b>'+money(j.plan)+' ₸</b> (это 100%)'+((keys.indexOf('eng')>=0&&j.engPlan&&j.engPlan!==j.plan)?', у инженеров — <b>'+money(j.engPlan)+' ₸</b>: их заказы ещё не оплачены':'')+'. Засчитывается вся сумма заказа по счёту. '+
           'Среднее считается без воскресений. Сегодняшний день ещё идёт.</div>';
         // плитки: средний % и сколько дней план выполнен
         h+='<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">';
