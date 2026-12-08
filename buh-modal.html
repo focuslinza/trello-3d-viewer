@@ -350,6 +350,7 @@
       if(VIEW==='repairs') return loadRepairs();
       if(VIEW==='meals') return loadMeals();
       if(VIEW==='rework') return loadRework();
+      if(VIEW==='writeoff') return loadWriteoff();
       var b=document.getElementById('boot'); if(b) b.textContent='Загружаю заказы…';
       var vw=VIEW;
       cfetch(WORKER+'/acct-list?from='+RANGE.from+'&to='+RANGE.to, function(j){
@@ -538,7 +539,8 @@
          '<div class="tab'+(VIEW==='payroll'?' active':'')+'" data-view="payroll">Зарплаты</div>'+
          '<div class="tab'+(VIEW==='repairs'?' active':'')+'" data-view="repairs">Ремонт</div>'+
          '<div class="tab'+(VIEW==='meals'?' active':'')+'" data-view="meals">Обеды</div>'+
-         '<div class="tab'+(VIEW==='rework'?' active':'')+'" data-view="rework">Брак</div>';
+         '<div class="tab'+(VIEW==='rework'?' active':'')+'" data-view="rework">Брак</div>'+
+         '<div class="tab'+(VIEW==='writeoff'?' active':'')+'" data-view="writeoff" title="Металл заказов, порезанных за период: м² из расчёта уже переведены в килограммы и сумму по закупкам">Списание материалов</div>';
       var btEl=document.getElementById('barTabs'); if(btEl) btEl.innerHTML=bt;
       // одна строка: месяц ‹ › · даты · поиск · только незакрытые · Применить
       h+='<div class="filters">';
@@ -570,6 +572,12 @@
         app.innerHTML=h;
         bindCommon();
         bindMeals();
+        return;
+      }
+      if(VIEW==='writeoff'){
+        h+='<div id="woBody"><div class="muted">Загрузка…</div></div>';
+        app.innerHTML=h;
+        bindCommon();
         return;
       }
       if(VIEW==='rework'){
@@ -849,6 +857,40 @@
     }
 
     var REWORK=null;
+    // СПИСАНИЕ МАТЕРИАЛОВ (решение Асхата, 08.12.2026): раньше бухгалтер открывал калькулятор каждого заказа, брал м² и руками
+    // переводил в килограммы. Теперь это готовая таблица: заказы, порезанные за период; кг — по весу из закупок, сумма — по реальной цене кг.
+    var WO=null;
+    function loadWriteoff(){
+      render();
+      cfetch(WORKER+'/material-writeoff?from='+RANGE.from+'&to='+RANGE.to, function(j){ if(VIEW!=='writeoff') return; WO=j; renderWoBody(); },
+        function(){ var el=document.getElementById('woBody'); if(el) el.innerHTML='<div class="muted">Не удалось загрузить.</div>'; });
+    }
+    function woNum(v){ return (Math.round((+v||0)*100)/100).toLocaleString('ru-RU'); }
+    function renderWoBody(){
+      var el=document.getElementById('woBody'); if(!el||!WO) return;
+      if(WO.error){ el.innerHTML='<div class="muted">'+esc(WO.error)+'</div>'; return; }
+      var T=WO.total||{}, d2=function(d){ d=String(d||''); return d.slice(8,10)+'.'+d.slice(5,7); };
+      var h='<div style="margin:6px 0 10px;line-height:1.5">Заказы, порезанные за период — в этот момент металл уходит со склада. Площадь взята из расчёта заказа, килограммы — по весу из закупок, сумма — по реальной цене килограмма.'+
+        (T.est?' <b style="color:#b7791f">⚠ '+T.est+' строк без данных закупок</b>: вес посчитан расчётный (площадь × толщина × плотность) или сумма не выведена — внесите закупку этого металла в «Снабжение → Склад».':'')+'</div>';
+      h+='<div style="display:flex;gap:18px;flex-wrap:wrap;margin-bottom:10px;font-size:14px"><span>Заказов: <b>'+WO.orders.length+'</b></span><span>Листового металла: <b>'+woNum(T.m2)+' м²</b></span><span>Вес: <b>'+woNum(T.kg)+' кг</b></span><span>Сумма: <b>'+money(T.sum)+' ₸</b></span>'+
+        '<button class="btn" id="woCopy" type="button">Скопировать таблицу для Excel</button></div>';
+      if(!WO.orders.length){ el.innerHTML=h+'<div class="muted">За этот срок ни один заказ не порезан.</div>'; return; }
+      var th='style="text-align:left;padding:5px 8px;border-bottom:2px solid #d0d7de"', thr='style="text-align:right;padding:5px 8px;border-bottom:2px solid #d0d7de"', td='style="padding:5px 8px;border-bottom:1px solid #e6e9ee"', tdr='style="padding:5px 8px;border-bottom:1px solid #e6e9ee;text-align:right;white-space:nowrap"';
+      h+='<h3 style="margin:14px 0 6px;font-size:14px">Итого по материалам</h3><table style="border-collapse:collapse;width:100%;max-width:820px"><thead><tr><th '+th+'>Материал</th><th '+thr+'>м² / кол-во</th><th '+thr+'>кг</th><th '+thr+'>Сумма, ₸</th></tr></thead><tbody>';
+      (WO.byMaterial||[]).forEach(function(g){ h+='<tr><td '+td+'>'+esc(g.title)+(g.est?' <span style="color:#b7791f" title="Нет данных закупок — вес расчётный или сумма не выведена">⚠</span>':'')+'</td><td '+tdr+'>'+(g.m2?woNum(g.m2)+' м²':woNum(g.qty)+' '+esc(g.unit||''))+'</td><td '+tdr+'>'+(g.kg?woNum(g.kg):'—')+'</td><td '+tdr+'>'+(g.sum?money(g.sum):'—')+'</td></tr>'; });
+      h+='</tbody></table><h3 style="margin:16px 0 6px;font-size:14px">По заказам</h3><table style="border-collapse:collapse;width:100%"><thead><tr><th '+th+'>Порезан</th><th '+th+'>Заказ</th><th '+th+'>Материал</th><th '+thr+'>м² / кол-во</th><th '+thr+'>кг на м²</th><th '+thr+'>кг</th><th '+thr+'>₸ за кг</th><th '+thr+'>Сумма, ₸</th></tr></thead><tbody>';
+      WO.orders.forEach(function(o){ var ls=o.lines.length?o.lines:[null];
+        ls.forEach(function(l,i){ h+='<tr>'+(i===0?'<td '+td+' rowspan="'+ls.length+'" style="padding:5px 8px;border-bottom:1px solid #e6e9ee;vertical-align:top;white-space:nowrap">'+d2(o.date)+'</td><td rowspan="'+ls.length+'" style="padding:5px 8px;border-bottom:1px solid #e6e9ee;vertical-align:top"><b>№'+esc(o.number==null?'?':o.number)+'</b> '+esc(o.name)+'</td>':'');
+          if(!l){ h+='<td '+td+' colspan="6" class="muted">металла по расчёту нет</td></tr>'; return; }
+          h+='<td '+td+'>'+esc(l.title)+(l.size?' <span class="muted">'+esc(l.size)+'</span>':'')+'</td><td '+tdr+'>'+(l.sheet?woNum(l.m2)+' м²':woNum(l.qty)+' '+esc(l.unit||''))+'</td><td '+tdr+'>'+(l.sheet&&l.kgm2?woNum(l.kgm2)+(l.est?' <span style="color:#b7791f" title="Закупок этого металла ещё не вносили — вес расчётный">⚠ расч.</span>':''):'')+'</td><td '+tdr+'>'+(l.kg?'<b>'+woNum(l.kg)+'</b>':'<span style="color:#b7791f" title="Нет веса: внесите закупку этого металла с килограммами">—</span>')+'</td><td '+tdr+'>'+(l.pkg?woNum(l.pkg):'—')+'</td><td '+tdr+'>'+(l.sum?money(l.sum):'—')+'</td></tr>'; }); });
+      h+='</tbody></table>';
+      el.innerHTML=h;
+      var cp=document.getElementById('woCopy'); if(cp) cp.onclick=function(){ var rows=[['Порезан','Заказ №','Заказ','Материал','м2','Кол-во','Ед.','кг','Цена кг','Сумма']];
+        WO.orders.forEach(function(o){ o.lines.forEach(function(l){ rows.push([o.date,o.number,o.name,l.title+(l.size?' '+l.size:''),l.sheet?String(l.m2).replace('.',','):'',l.sheet?'':String(l.qty).replace('.',','),l.sheet?'':(l.unit||''),String(l.kg||'').replace('.',','),String(l.pkg||'').replace('.',','),l.sum||'']); }); });
+        var txt=rows.map(function(r){ return r.map(function(c){ return String(c==null?'':c).replace(/[\t\n]+/g,' '); }).join('\t'); }).join('\n');
+        var done=function(){ cp.textContent='Скопировано — вставьте в Excel'; setTimeout(function(){ cp.textContent='Скопировать таблицу для Excel'; },2500); };
+        if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(done,function(){ prompt('Скопируйте таблицу:',txt); }); else prompt('Скопируйте таблицу:',txt); };
+    }
     function loadRework(){
       render();
       cfetch(WORKER+'/rework-report?from='+RANGE.from+'&to='+RANGE.to, function(j){
