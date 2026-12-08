@@ -52,6 +52,22 @@
     .cutc.on{color:#0f7a43;border-color:#9ad8b3;background:#e3f6ea;font-weight:700}
     .row.cutdone .name span:last-child{color:#0f7a43}
     .item:nth-of-type(even){background:rgba(31,108,232,.035)}
+      /* ТЕЛЕФОН (просьба Асхата, 08.12.2026): строка файла не помещалась по ширине — название сжималось в ноль, а «порезано»
+         и крестик уезжали за край экрана. На узком экране строка идёт в два ряда: сверху номер и полное название,
+         снизу кнопки; порезанный чертёж подсвечен зелёным, чтобы было видно сразу. */
+    @media (max-width:600px){
+      .row{flex-wrap:wrap;justify-content:flex-start;row-gap:6px;padding:8px 4px;border-top:1px solid rgba(9,30,66,.08)}
+      .row .name{flex:1 1 calc(100% - 44px);white-space:normal;overflow:visible;word-break:break-word;font-size:13.5px}
+      .row .cutc{order:2;min-height:32px;font-size:13px}
+      .row .btn{order:1;padding:7px 12px}
+      .row .dlb{order:3;padding:6px 10px}
+      .row .st{order:4;flex:0 0 auto}
+      .row select.mv{order:5;max-width:130px}
+      .row .fdel{order:6;margin-left:auto;font-size:15px;padding:4px 8px}
+      .row.cutdone{background:#e9f8ef;border-radius:6px}
+      .ihd{flex-wrap:wrap;row-gap:5px}
+      .ihd input.nm{flex:1 1 calc(100% - 90px)}
+    }
 </style>
 </head>
 <body>
