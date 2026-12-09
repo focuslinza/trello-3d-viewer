@@ -176,7 +176,7 @@
       // ОПЛАЧЕНО ПОЛНОСТЬЮ — ФОРМЫ НЕТ (решение Асхата, 09.12.2026): больше остатка оплату не принимаем ни от кого,
       // поэтому при нулевом остатке всё от «Сумма» до кнопки «Внести оплату» скрыто — остаются оплаты и «Закрыть».
       var _left = Math.round((S.total - S.paidSum - (S.pendingSum || 0)) * 100) / 100, _full = S.total > 0 && _left <= 0 && pays.some(function (p) { return !p.voided; });
-      if (_full) h += '<div style="margin:10px 0 4px;padding:9px 11px;border-radius:8px;background:#1c3329;color:#4bce97;font-size:13.5px">✓ ' + ((S.pendingSum || 0) > 0 ? 'Вся сумма внесена, часть ждёт подтверждения' : 'Заказ оплачен полностью') + ' — вносить больше нечего.</div>';
+      if (_full) h += '<div style="margin:10px 0 4px;padding:9px 11px;border-radius:8px;background:#1c3329;color:#4bce97;font-size:13.5px">✓ ' + ((S.pendingSum || 0) > 0 ? 'Вся сумма внесена, часть ждёт подтверждения' : 'Заказ оплачен полностью') + '</div>';
       h += '<div id="pdForm"' + (_full ? ' style="display:none"' : '') + '>';
       h += '<div class="row2"><div><div class="lbl">Сумма, ₸ *</div><input type="number" id="pdA" min="0" step="any" value="' + ((S.rest - (S.pendingSum || 0)) > 0 ? Math.round((S.rest - (S.pendingSum || 0)) * 100) / 100 : '') + '"></div>' +
         '<div><div class="lbl">Дата оплаты</div><input type="date" id="pdD" value="' + today() + '"></div></div>' +

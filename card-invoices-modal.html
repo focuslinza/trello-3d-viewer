@@ -221,8 +221,8 @@
             '<button class="btn green pay" data-i="'+i+'" type="button" title="Отметить оплату заказа: сумма, дата, способ и куда">₸ Оплата</button>'+
             '<button class="btn vw" data-i="'+i+'" type="button" title="Открыть счёт в PDF — там же его можно скачать или распечатать">Просмотр</button>'+
             '<button class="btn ghost ed" data-i="'+i+'" type="button" title="Исправить строки, разделить, выставить остаток или аннулировать — номер счёта не меняется">✎ Изменить</button>'+
-            '<button class="btn ghost rs" data-i="'+i+'" type="button" title="Выставить счёт на неоплаченный остаток по этому счёту — номер возьмётся из системы">🔹 Счёт на остаток</button>'+
-            '<button class="btn ghost x1" data-i="'+i+'" type="button" title="Файл в формате счёта 1С — бухгалтер импортирует его в 1С:Бухгалтерию">📗 Excel для 1С</button>'+
+            // «Счёт на остаток» и «Excel для 1С» отсюда убраны (решение Асхата, 09.12.2026): это работа бухгалтера —
+            // обе кнопки стоят в «Бухгалтерия → Счета на оплату», в окне самого счёта.
             ((CAN_DEL && !(r.pay && (+r.pay.paidSum>0 || +r.pay.pendingSum>0)))?'<span class="sp"></span><button class="btn red del" data-i="'+i+'" type="button" title="Удалить (запись останется в истории счетов)">✕ Удалить</button>':'')+
           '</div>'+
         '</div>';
