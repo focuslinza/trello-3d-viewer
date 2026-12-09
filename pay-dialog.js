@@ -3,7 +3,7 @@
 // (Бухгалтерия, окно счёта, просмотр счёта).
 // Отметка «оплачен» вносится суммой: сколько, когда, каким способом и куда.
 // Показывает сумму заказа, уже внесённые оплаты, остаток и остаток ПОСЛЕ этой оплаты.
-// Оплату, внесённую не учредителем, подтверждает учредитель; в работу — от 50% подтверждённой.
+// Оплату, внесённую не учредителем, подтверждает учредитель; в работу — от порога подтверждённой оплаты (70%, задаётся в «Правилах»).
 // Использование: openPayDialog({ cardId, title, onDone: function(summary){…} })
 // summary = { total, paidSum, rest, paidFlag, payments:[…], moved, moveReason }
 // ============================================================================
@@ -147,12 +147,12 @@
         '<div class="kp"><div><span>' + (S.byInvoice ? 'Сумма по счёту' : 'Сумма заказа') + '</span><b>' + money(S.total) + ' ₸</b>' + (S.byInvoice ? '<div style="font-size:11.5px;color:#9fadbc">с налогом · расчёт ' + money(S.calcTotal) + ' ₸</div>' : '') + '</div>' +
         '<div><span>Оплачено (подтв.)</span><b style="color:#4bce97">' + money(S.paidSum) + ' ₸</b>' + (S.pendingSum > 0 ? '<div style="font-size:11.5px;color:#e8c07d">+ ' + money(S.pendingSum) + ' ₸ ждёт подтв.</div>' : '') + '</div>' +
         '<div><span>Остаток</span><b style="color:' + (S.rest > 0 ? '#e8c07d' : '#4bce97') + '">' + money(S.rest) + ' ₸</b></div></div>';
-      // В РАБОТУ — ТОЛЬКО ПРИ ОПЛАТЕ ОТ 50% (решение Асхата, 07.11.2026)
+      // В РАБОТУ — ТОЛЬКО ПРИ ОПЛАТЕ ОТ ПОРОГА (07.11.2026 — 50%; с 09.12.2026 — 70%, приходит с сервера)
       if (S.total > 0 && !S.pastGate) {
-        var _min = 0.5, _paid = (S.payments || []).length ? S.paidSum : (S.paidFlag ? S.total : 0), _pct = Math.round(_paid / S.total * 100);
+        var _min = (+S.minPct > 0 ? +S.minPct : 70) / 100, _paid = (S.payments || []).length ? S.paidSum : (S.paidFlag ? S.total : 0), _pct = Math.round(_paid / S.total * 100);
         var _need = Math.max(0, Math.ceil(S.total * _min - _paid));
         h += _need > 0
-          ? '<div style="margin:8px 0;padding:8px 10px;border-radius:8px;background:#3a2226;color:#f3b3b3;font-size:13px">⛔ Пока в работу нельзя: подтверждено ' + _pct + '%. В работу — после подтверждённой оплаты от 50% суммы (от ' + money(Math.ceil(S.total * _min)) + ' ₸).' + (S.pendingSum > 0 ? ' Внесённые, но не подтверждённые оплаты не считаются — их подтверждает учредитель или бухгалтер.' : '') + '</div>'
+          ? '<div style="margin:8px 0;padding:8px 10px;border-radius:8px;background:#3a2226;color:#f3b3b3;font-size:13px">⛔ Пока в работу нельзя: подтверждено ' + _pct + '%. В работу — после подтверждённой оплаты от ' + Math.round(_min * 100) + '% суммы (от ' + money(Math.ceil(S.total * _min)) + ' ₸).' + (S.pendingSum > 0 ? ' Внесённые, но не подтверждённые оплаты не считаются — их подтверждает учредитель или бухгалтер.' : '') + '</div>'
           : '<div style="margin:8px 0;padding:8px 10px;border-radius:8px;background:#1c3329;color:#4bce97;font-size:13px">✓ Оплачено ' + _pct + '% — заказ можно запускать в работу.</div>';
       }
       var pays = S.payments || [];
@@ -191,7 +191,7 @@
       function after() {
         var v = +a.value || 0, r = Math.round((S.total - S.paidSum - (S.pendingSum || 0) - v) * 100) / 100, el = ov.querySelector('#pdAfter');
         if (!(v > 0)) { el.style.display = ''; el.innerHTML = '<span style="color:var(--muted,#9fadbc)">Введите сумму оплаты.</span>'; return; }
-        el.innerHTML = r > 0 ? 'После этой оплаты: <b>частично</b>, остаток <b style="color:#e8c07d">' + money(r) + ' ₸</b>. ' + ((S.paidSum + (S.pendingSum || 0) + v) >= S.total * 0.5 ? 'В работу — после подтверждения учредителем.' : 'Меньше 50% — в работу нельзя.')
+        el.innerHTML = r > 0 ? 'После этой оплаты: <b>частично</b>, остаток <b style="color:#e8c07d">' + money(r) + ' ₸</b>. ' + ((S.paidSum + (S.pendingSum || 0) + v) >= S.total * ((+S.minPct > 0 ? +S.minPct : 70) / 100) ? 'В работу — после подтверждения учредителем.' : 'Меньше ' + (+S.minPct > 0 ? +S.minPct : 70) + '% — в работу нельзя.')
           : (r < -1 ? '<b style="color:#f87168">⛔ Это больше остатка на ' + money(-r) + ' ₸.</b> Оплату больше остатка система не принимает — внесите не больше <b>' + money(Math.max(0, _left)) + ' ₸</b>.'
             : '');   // «оплачен полностью» не пишем — это и так видно по остатку (решение Асхата, 24.11.2026)
         el.style.display = el.innerHTML ? '' : 'none';
