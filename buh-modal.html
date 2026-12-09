@@ -351,6 +351,7 @@
       if(VIEW==='meals') return loadMeals();
       if(VIEW==='rework') return loadRework();
       if(VIEW==='writeoff') return loadWriteoff();
+      if(VIEW==='measures') return loadMeasures();
       var b=document.getElementById('boot'); if(b) b.textContent='Загружаю заказы…';
       var vw=VIEW;
       cfetch(WORKER+'/acct-list?from='+RANGE.from+'&to='+RANGE.to, function(j){
@@ -540,6 +541,7 @@
          '<div class="tab'+(VIEW==='repairs'?' active':'')+'" data-view="repairs">Ремонт</div>'+
          '<div class="tab'+(VIEW==='meals'?' active':'')+'" data-view="meals">Обеды</div>'+
          '<div class="tab'+(VIEW==='rework'?' active':'')+'" data-view="rework">Брак</div>'+
+ '<div class="tab'+(VIEW==='measures'?' active':'')+'" data-view="measures" title="Платные выезды на замер: кто ждёт оплату, что оплачено, что зачтено в заказ">Замеры</div>'+
          '<div class="tab'+(VIEW==='writeoff'?' active':'')+'" data-view="writeoff" title="Металл заказов, порезанных за период: м² из расчёта уже переведены в килограммы и сумму по закупкам">Списание материалов</div>';
       var btEl=document.getElementById('barTabs'); if(btEl) btEl.innerHTML=bt;
       // одна строка: месяц ‹ › · даты · поиск · только незакрытые · Применить
@@ -572,6 +574,12 @@
         app.innerHTML=h;
         bindCommon();
         bindMeals();
+        return;
+      }
+      if(VIEW==='measures'){
+        h+='<div id="mzBody"><div class="muted">Загрузка…</div></div>';
+        app.innerHTML=h;
+        bindCommon();
         return;
       }
       if(VIEW==='writeoff'){
@@ -859,6 +867,34 @@
     var REWORK=null;
     // СПИСАНИЕ МАТЕРИАЛОВ (решение Асхата, 08.12.2026): раньше бухгалтер открывал калькулятор каждого заказа, брал м² и руками
     // переводил в килограммы. Теперь это готовая таблица: заказы, порезанные за период; кг — по весу из закупок, сумма — по реальной цене кг.
+    // ЗАМЕРЫ (решение Асхата, 09.12.2026): платный выезд на замер — цена фиксированная, оплата до выезда, зачёт в заказ.
+    // Здесь бухгалтер видит все замеры периода и те, что ещё ждут оплату, и отмечает «Оплата получена».
+    var MZ=null;
+    function loadMeasures(){
+      render();
+      cfetch(WORKER+'/measures?from='+RANGE.from+'&to='+RANGE.to, function(j){ if(VIEW!=='measures') return; MZ=j; renderMzBody(); },
+        function(){ var el=document.getElementById('mzBody'); if(el) el.innerHTML='<div class="muted">Не удалось загрузить.</div>'; });
+    }
+    function renderMzBody(){
+      var el=document.getElementById('mzBody'); if(!el||!MZ) return;
+      if(MZ.error){ el.innerHTML='<div class="muted">'+esc(MZ.error)+'</div>'; return; }
+      var T=MZ.total||{}, PM=MZ.payMethods||{}, d2=function(d){ d=String(d||'').slice(0,10); return d?d.slice(8,10)+'.'+d.slice(5,7)+'.'+d.slice(0,4):''; };
+      var h='<div style="margin:6px 0 10px;line-height:1.5">Выезд на замер платный: <b>'+money(MZ.price)+' ₸</b>, оплата до выезда. Когда по карточке выставлен счёт, оплата замера сама засчитывается в заказ. Показаны замеры за период и все, что ещё ждут оплату.</div>'+
+        '<div style="display:flex;gap:18px;flex-wrap:wrap;margin-bottom:10px;font-size:14px"><span>Замеров: <b>'+(T.n||0)+'</b></span><span>ждут оплату: <b>'+(T.wait||0)+'</b></span><span>оплачено: <b>'+(T.paid||0)+'</b> на <b>'+money(T.paidSum||0)+' ₸</b></span><span>зачтено в заказы: <b>'+(T.credited||0)+'</b> на <b>'+money(T.creditedSum||0)+' ₸</b></span><span>бесплатных: <b>'+(T.free||0)+'</b></span></div>';
+      if(!MZ.rows.length){ el.innerHTML=h+'<div class="muted">Замеров пока нет. Замер назначается в карточке заявки, в блоке «Замер».</div>'; return; }
+      var th='style="text-align:left;padding:5px 8px;border-bottom:2px solid #d0d7de"', td='style="padding:5px 8px;border-bottom:1px solid #e6e9ee;vertical-align:top"';
+      h+='<table style="border-collapse:collapse;width:100%"><thead><tr><th '+th+'>Выезд</th><th '+th+'>Карточка</th><th '+th+'>Адрес</th><th '+th+'>Едет</th><th '+th+'>Состояние</th><th '+th+'>Оплата</th><th '+th+'></th></tr></thead><tbody>';
+      MZ.rows.forEach(function(m){ var stt=m.status==='cancel'?'<span class="muted" style="text-decoration:line-through">отменён</span>':m.status==='done'?'<b style="color:#0b4aa8">замер сделан</b>':(+m.free?'<b style="color:#4b2fa3">бесплатно</b>':m.paid_date?'<b style="color:#17603a">оплачен, можно выезжать</b>':'<b style="color:#b7791f">ждёт оплату</b>');
+        h+='<tr><td '+td+' style="padding:5px 8px;border-bottom:1px solid #e6e9ee;white-space:nowrap">'+d2(m.visit_date)+'</td><td '+td+'><b>№'+esc(m.number==null?'?':m.number)+'</b> '+esc(String(m.card_name||'').slice(0,70))+' <span class="muted">· '+esc(m.list_name||'')+'</span></td><td '+td+'>'+esc(m.address||'')+'</td><td '+td+'>'+esc(m.who||'')+'</td><td '+td+'>'+stt+'</td>'+
+          '<td '+td+'>'+(m.paid_date?money(m.price)+' ₸ · '+d2(m.paid_date)+' · '+esc(PM[m.pay_method]||m.pay_method||'')+(+m.credited?' <span class="muted">· зачтён в заказ</span>':''):(+m.free?'—':'<span class="muted">'+money(m.price)+' ₸</span>'))+'</td>'+
+          '<td '+td+'>'+(m.status==='wait'&&!+m.free&&MZ.can&&MZ.can.pay?'<button class="btn" data-mzpay="'+m.id+'" type="button">Оплата получена</button>':'')+'</td></tr>'; });
+      h+='</tbody></table>';
+      el.innerHTML=h;
+      [].forEach.call(el.querySelectorAll('[data-mzpay]'),function(b){ b.onclick=function(){ var id=+b.getAttribute('data-mzpay'), keys=Object.keys(PM);
+        var pick=prompt('Способ оплаты — введите номер:\n'+keys.map(function(k,i){ return (i+1)+' — '+PM[k]; }).join('\n'),'1'); if(pick===null) return; var k=keys[(+pick||0)-1]; if(!k){ alert('Не понял способ оплаты.'); return; }
+        var person=''; if(k==='person'){ person=prompt('Кому перевели?','')||''; if(!person) return; }
+        fetch(WORKER+'/measures',{method:'POST',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'pay',id:id,method:k,person:person})}).then(function(r){ return r.json(); }).then(function(j){ if(j&&j.ok) loadMeasures(); else alert((j&&j.error)||'Не получилось'); }).catch(function(){ alert('Нет связи'); }); }; });
+    }
     var WO=null;
     function loadWriteoff(){
       render();

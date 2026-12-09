@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Замер</title>
+  <script src="https://p.trellocdn.com/power-up.min.js"></script>
+  <style>
+    /* ПЛАТНЫЙ ЗАМЕР (решение Асхата, 09.12.2026): цена фиксированная, оплата до выезда, зачёт в заказ */
+    html[data-color-mode="light"] { --txt:#172b4d; --muted:#5e6c84; --line:#dfe1e6; --bg2:#f4f5f7; --inp:#fff; }
+    html[data-color-mode="dark"]  { --txt:#c7d1db; --muted:#9fadbc; --line:#3c4757; --bg2:#22272b; --inp:#1d2125; }
+    html { --txt:#172b4d; --muted:#5e6c84; --line:#dfe1e6; --bg2:#f4f5f7; --inp:#fff; }
+    html, body { margin:0; padding:0; font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color:var(--txt); font-size:13.5px; }
+    #root { padding:4px 2px 8px; }
+    .muted { color:var(--muted); font-size:13px; }
+    .box { border:1px solid var(--line); border-radius:8px; padding:9px 11px; margin-bottom:8px; background:var(--bg2); }
+    .hd { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+    .pill { font-size:12px; font-weight:700; border-radius:10px; padding:2px 9px; white-space:nowrap; }
+    .p-wait { background:#fdf0c8; color:#7a5200; } .p-paid { background:#d3f1df; color:#17603a; } .p-done { background:#cfe1ff; color:#0b4aa8; } .p-free { background:#e6e0f8; color:#4b2fa3; } .p-cancel { background:#e4e6ea; color:#5e6c84; text-decoration:line-through; }
+    .row2 { margin-top:5px; line-height:1.5; }
+    .btn { font:inherit; font-size:13px; border:1px solid var(--line); background:var(--inp); color:var(--txt); border-radius:6px; padding:5px 11px; cursor:pointer; }
+    .btn.pri { background:#0c66e4; border-color:#0c66e4; color:#fff; font-weight:600; }
+    .btn.ok { background:#1f845a; border-color:#1f845a; color:#fff; font-weight:600; }
+    .btn.lnk { border:0; background:none; color:var(--muted); padding:5px 4px; text-decoration:underline; }
+    .acts { display:flex; gap:7px; flex-wrap:wrap; margin-top:8px; align-items:center; }
+    .form { display:grid; grid-template-columns:repeat(auto-fill,minmax(170px,1fr)); gap:7px 9px; margin-top:8px; }
+    .form label { font-size:12px; color:var(--muted); }
+    .form input, .form select { display:block; width:100%; box-sizing:border-box; margin-top:2px; font:inherit; font-size:13px; padding:5px 7px; border:1px solid var(--line); border-radius:6px; background:var(--inp); color:var(--txt); }
+    .wide { grid-column:1/-1; }
+    .msg { font-size:12.5px; color:#b7791f; margin-top:6px; min-height:14px; }
+  </style>
+</head>
+<body>
+  <div id="root"><div class="muted">Загрузка…</div></div>
+  <script src="./config.js"></script>
+  <script>
+    var t = window.TrelloPowerUp.iframe(), root = document.getElementById('root');
+    var W = (window.WORKER_URL || '').replace(/\/$/, ''), CARD = '', D = null, FORM = '', MSG = '';
+    function esc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+    function money(v){ return String(Math.round(+v||0)).replace(/\B(?=(\d{3})+(?!\d))/g,' '); }
+    function d2(d){ d=String(d||'').slice(0,10); return d ? d.slice(8,10)+'.'+d.slice(5,7)+'.'+d.slice(0,4) : ''; }
+    function today(){ return new Date(Date.now()+5*3600000).toISOString().slice(0,10); }
+    function size(){ try{ t.sizeTo('#root'); }catch(e){} }
+    function post(body){ return fetch(W+'/measures',{ method:'POST', credentials:'include', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) }).then(function(r){ return r.json(); }); }
+    function load(){ return fetch(W+'/measures?cardId='+encodeURIComponent(CARD),{credentials:'include'}).then(function(r){ return r.json(); }).then(function(j){ D=j; render(); }).catch(function(){ root.innerHTML='<div class="muted">Не удалось загрузить.</div>'; size(); }); }
+    function act(body, okMsg){ MSG='Сохраняю…'; render(); post(body).then(function(j){ if(!j||!j.ok){ MSG=(j&&j.error)||'Не получилось'; render(); return; } FORM=''; MSG=okMsg||''; try{ window.parent.postMessage({ms:'changed'},'*'); }catch(e){} load(); }).catch(function(e){ MSG='Нет связи'; render(); }); }
+    function pill(m){
+      if(m.status==='cancel') return '<span class="pill p-cancel">отменён</span>';
+      if(m.status==='done') return '<span class="pill p-done">✓ замер сделан</span>';
+      if(+m.free) return '<span class="pill p-free">бесплатно — можно выезжать</span>';
+      if(m.paid_date) return '<span class="pill p-paid">оплачен — можно выезжать</span>';
+      return '<span class="pill p-wait">ждёт оплату '+money(m.price)+' ₸</span>';
+    }
+    function render(){
+      if(!D){ return; }
+      if(D.error){ root.innerHTML='<div class="muted">'+esc(D.error)+'</div>'; size(); return; }
+      var can=D.can||{}, items=D.items||[], h='', open=items.filter(function(m){ return m.status==='wait'||m.status==='paid'; })[0];
+      items.forEach(function(m){
+        h+='<div class="box"><div class="hd"><b>'+d2(m.visit_date)+'</b>'+pill(m)+(+m.credited?'<span class="muted">· зачтён в оплату заказа</span>':'')+'</div>'+
+          '<div class="row2">'+esc(m.address||'')+(m.who?' <span class="muted">· едет '+esc(m.who)+'</span>':'')+'</div>'+
+          (m.paid_date?'<div class="row2 muted">Оплата '+money(m.price)+' ₸ · '+d2(m.paid_date)+' · '+esc((D.payMethods||{})[m.pay_method]||m.pay_method||'')+(m.pay_person?' ('+esc(m.pay_person)+')':'')+' · отметил '+esc(m.paid_by||'')+'</div>':'')+
+          (+m.free?'<div class="row2 muted">Бесплатно — разрешил '+esc(m.free_by||'')+'</div>':'')+
+          (m.status==='done'?'<div class="row2 muted">Сделал '+esc(m.done_by||'')+' · '+d2(m.done_at)+(m.done_note?' · '+esc(m.done_note):'')+'</div>':'')+
+          (m.status==='cancel'?'<div class="row2 muted">Отменил '+esc(m.cancel_by||'')+(m.cancel_why?' · '+esc(m.cancel_why):'')+'</div>':'');
+        if(m.status==='wait'||m.status==='paid'){
+          h+='<div class="acts">';
+          if(!m.paid_date&&!+m.free){ if(can.pay) h+='<button class="btn ok" data-a="payf" data-id="'+m.id+'">Оплата получена</button>'; else h+='<span class="muted">Оплату отмечает бухгалтер или учредитель.</span>';
+            if(can.free) h+='<button class="btn" data-a="free" data-id="'+m.id+'">Сделать бесплатным</button>'; }
+          else if(can.make||can.pay) h+='<button class="btn pri" data-a="donef" data-id="'+m.id+'">Замер сделан</button>';
+          if(can.make||can.pay) h+='<button class="btn lnk" data-a="cancel" data-id="'+m.id+'">отменить</button>';
+          h+='</div>';
+          if(FORM==='pay'+m.id) h+='<div class="form"><label>Способ оплаты<select id="pm">'+Object.keys(D.payMethods||{}).map(function(k){ return '<option value="'+k+'">'+esc(D.payMethods[k])+'</option>'; }).join('')+'</select></label>'+
+            '<label>Кому перевели (для перевода физлицу)<input id="pp"></label><label>Дата оплаты<input id="pd" type="date" value="'+today()+'" max="'+today()+'"></label>'+
+            '<div class="wide acts" style="margin-top:0"><button class="btn ok" data-a="pay" data-id="'+m.id+'">Записать оплату '+money(m.price)+' ₸</button><button class="btn lnk" data-a="x">не сейчас</button></div></div>';
+          if(FORM==='done'+m.id) h+='<div class="form"><label class="wide">Что замерили (коротко; фото и размеры приложите в файлы карточки)<input id="dn"></label>'+
+            '<div class="wide acts" style="margin-top:0"><button class="btn pri" data-a="done" data-id="'+m.id+'">Записать</button><button class="btn lnk" data-a="x">не сейчас</button></div></div>';
+        }
+        h+='</div>';
+      });
+      if(!open){
+        if(FORM==='new') h+='<div class="box"><b>Назначить замер</b> <span class="muted">· '+money(D.price)+' ₸, оплата до выезда; сумма засчитывается в заказ</span><div class="form">'+
+          '<label>Дата выезда<input id="nd" type="date" value="'+today()+'" min="'+today()+'"></label><label>Кто едет<input id="nw" placeholder="имя"></label>'+
+          '<label class="wide">Адрес<input id="na" placeholder="куда ехать"></label>'+
+          '<div class="wide acts" style="margin-top:0"><button class="btn pri" data-a="create">Назначить</button><button class="btn lnk" data-a="x">не сейчас</button></div></div></div>';
+        else if(can.make) h+='<div class="acts" style="margin-top:0"><button class="btn" data-a="newf">+ Назначить замер</button><span class="muted">'+money(D.price)+' ₸, оплата до выезда</span></div>';
+        else if(!items.length) h+='<div class="muted">Замер не назначался.</div>';
+      }
+      h+='<div class="msg">'+esc(MSG)+'</div>';
+      root.innerHTML=h;
+      [].forEach.call(root.querySelectorAll('[data-a]'),function(b){ b.onclick=function(){ var a=b.getAttribute('data-a'), id=+b.getAttribute('data-id'), q=function(s){ var e=root.querySelector(s); return e?e.value:''; };
+        MSG='';
+        if(a==='x'){ FORM=''; render(); }
+        else if(a==='newf'){ FORM='new'; render(); }
+        else if(a==='payf'){ FORM='pay'+id; render(); }
+        else if(a==='donef'){ FORM='done'+id; render(); }
+        else if(a==='create') act({action:'create',cardId:CARD,date:q('#nd'),address:q('#na'),who:q('#nw')},'Замер назначен. Выезд — после оплаты.');
+        else if(a==='pay') act({action:'pay',id:id,method:q('#pm'),person:q('#pp'),date:q('#pd')},'Оплата записана.');
+        else if(a==='done') act({action:'done',id:id,note:q('#dn')},'Замер отмечен.');
+        else if(a==='free'){ if(confirm('Сделать этот замер бесплатным?')) act({action:'free',id:id},'Замер бесплатный.'); }
+        else if(a==='cancel'){ var why=prompt('Почему отменяем замер?',''); if(why!==null) act({action:'cancel',id:id,why:why},'Замер отменён.'); }
+      }; });
+      size();
+    }
+    t.render(function(){ return t.card('id').then(function(c){ CARD=c.id; return load(); }); });
+  </script>
+</body>
+</html>
