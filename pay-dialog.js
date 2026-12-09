@@ -173,21 +173,26 @@
         h += '<div class="sub" style="color:#e8c07d">Заказ отмечен «оплачен» раньше, без суммы — <b>не подтверждён</b>. Учредитель или бухгалтер: сверьте с банком и подтвердите, либо внесите оплату с суммой и способом.</div>' +
           '<div style="margin:-4px 0 10px"><button class="b" id="pdLegacy" type="button" style="border-color:#2e5c44;color:#4bce97">✓ Подтвердить: оплачено полностью (' + money(S.total) + ' ₸)</button></div>';
       }
+      // ОПЛАЧЕНО ПОЛНОСТЬЮ — ФОРМЫ НЕТ (решение Асхата, 09.12.2026): больше остатка оплату не принимаем ни от кого,
+      // поэтому при нулевом остатке всё от «Сумма» до кнопки «Внести оплату» скрыто — остаются оплаты и «Закрыть».
+      var _left = Math.round((S.total - S.paidSum - (S.pendingSum || 0)) * 100) / 100, _full = S.total > 0 && _left <= 0 && pays.some(function (p) { return !p.voided; });
+      if (_full) h += '<div style="margin:10px 0 4px;padding:9px 11px;border-radius:8px;background:#1c3329;color:#4bce97;font-size:13.5px">✓ ' + ((S.pendingSum || 0) > 0 ? 'Вся сумма внесена, часть ждёт подтверждения' : 'Заказ оплачен полностью') + ' — вносить больше нечего.</div>';
+      h += '<div id="pdForm"' + (_full ? ' style="display:none"' : '') + '>';
       h += '<div class="row2"><div><div class="lbl">Сумма, ₸ *</div><input type="number" id="pdA" min="0" step="any" value="' + ((S.rest - (S.pendingSum || 0)) > 0 ? Math.round((S.rest - (S.pendingSum || 0)) * 100) / 100 : '') + '"></div>' +
         '<div><div class="lbl">Дата оплаты</div><input type="date" id="pdD" value="' + today() + '"></div></div>' +
         '<div class="lbl">Способ и куда *</div><div class="ms">' +
         METHODS.map(function (m) { return '<span data-m="' + m[0] + '" class="' + (method === m[0] ? 'on' : '') + '">' + esc(m[1]) + '</span>'; }).join('') + '</div>' +
         '<div id="pdPw" style="display:' + (method === 'person' ? '' : 'none') + '"><div class="lbl">Кому перевели *</div><input type="text" id="pdP" placeholder="Например: Асхат (Kaspi)"></div>' +
         '<div class="lbl">Примечание</div><input type="text" id="pdN" placeholder="необязательно">' +
-        '<div class="after" id="pdAfter"></div>' +
-        '<div class="bar2"><span class="err" id="pdE"></span><button class="b" id="pdC" type="button">Закрыть</button><button class="b pr" id="pdOk" type="button">Внести оплату</button></div>';
+        '<div class="after" id="pdAfter"></div></div>' +
+        '<div class="bar2"><span class="err" id="pdE"></span><button class="b" id="pdC" type="button">Закрыть</button>' + (_full ? '' : '<button class="b pr" id="pdOk" type="button">Внести оплату</button>') + '</div>';
       ov.firstChild.innerHTML = h;
       var a = ov.querySelector('#pdA');
       function after() {
         var v = +a.value || 0, r = Math.round((S.total - S.paidSum - (S.pendingSum || 0) - v) * 100) / 100, el = ov.querySelector('#pdAfter');
         if (!(v > 0)) { el.style.display = ''; el.innerHTML = '<span style="color:var(--muted,#9fadbc)">Введите сумму оплаты.</span>'; return; }
         el.innerHTML = r > 0 ? 'После этой оплаты: <b>частично</b>, остаток <b style="color:#e8c07d">' + money(r) + ' ₸</b>. ' + ((S.paidSum + (S.pendingSum || 0) + v) >= S.total * 0.5 ? 'В работу — после подтверждения учредителем.' : 'Меньше 50% — в работу нельзя.')
-          : (r < 0 ? 'После этой оплаты: <b style="color:#4bce97">полностью</b>, переплата <b style="color:#f87168">' + money(-r) + ' ₸</b> — проверьте сумму.'
+          : (r < -1 ? '<b style="color:#f87168">⛔ Это больше остатка на ' + money(-r) + ' ₸.</b> Оплату больше остатка система не принимает — внесите не больше <b>' + money(Math.max(0, _left)) + ' ₸</b>.'
             : '');   // «оплачен полностью» не пишем — это и так видно по остатку (решение Асхата, 24.11.2026)
         el.style.display = el.innerHTML ? '' : 'none';
       }
@@ -238,12 +243,12 @@
           post('/order-payment-void', { id: p.id });
         };
       });
-      ov.querySelector('#pdOk').onclick = function () {
+      (ov.querySelector('#pdOk') || {}).onclick = function () {
         var e = ov.querySelector('#pdE'), v = +a.value || 0, person = (ov.querySelector('#pdP').value || '').trim();
         if (!(v > 0)) { e.textContent = 'Укажите сумму'; a.focus(); return; }
         if (!method) { e.textContent = 'Выберите способ оплаты'; return; }
         if (method === 'person' && !person) { e.textContent = 'Укажите, кому перевели'; ov.querySelector('#pdP').focus(); return; }
-        if (S.paidSum + v > S.total * 1.001 && S.total > 0 && !confirm('Сумма больше остатка (' + money(S.rest) + ' ₸). Всё равно внести?')) return;
+        if (S.total > 0 && v > _left + 1) { e.textContent = 'Сумма больше остатка — внесите не больше ' + money(Math.max(0, _left)) + ' ₸'; a.focus(); return; }
         post('/order-payment-add', { cardId: cardId, amount: v, method: method, person: person, date: ov.querySelector('#pdD').value, note: ov.querySelector('#pdN').value });
       };
     }
