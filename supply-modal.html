@@ -1249,7 +1249,7 @@
       var x=STK&&STK[code]; if(!x) return; var old=document.getElementById('stkDlg'); if(old) old.remove();
       var ov=document.createElement('div'); ov.id='stkDlg'; ov.style.cssText='position:fixed;inset:0;z-index:9000;background:rgba(0,0,0,.6);display:flex;align-items:flex-start;justify-content:center;padding:40px 12px;overflow:auto';
       var KL={'buy':'Закупка','in':'Приход без покупки','out':'Расход','set':'Остаток по факту'}, kind=(preset&&preset.kind)||'buy';
-      var h='<div style="background:var(--bg);border:1px solid var(--line);border-radius:12px;max-width:520px;width:100%;padding:16px 18px">'+
+      var h='<div style="box-sizing:border-box;min-width:0;background:var(--bg);border:1px solid var(--line);border-radius:12px;max-width:520px;width:100%;padding:16px 18px">'+
         '<div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start"><div><div style="font-weight:700;font-size:15px">'+esc(x.title)+(x.size?' <span class="muted" style="font-weight:400">'+esc(x.size)+'</span>':'')+'</div>'+
         '<div class="small muted" style="margin-top:2px">На складе: <b id="stkNow" style="color:#e6edf3">'+(x.qty==null?'не внесён':stkNum(x.qty)+' '+esc(x.unit||''))+'</b>'+(x.at?' · '+esc(String(x.at).slice(8,10)+'.'+String(x.at).slice(5,7))+(x.by?' · '+esc(x.by):''):'')+'</div></div>'+
         '<button class="btn" type="button" id="stkX" style="padding:3px 10px">✕</button></div>';
@@ -1345,14 +1345,14 @@
         var dl=ov.querySelector('#piL'); if(dl) dl.innerHTML=optHtml;
         var sl=ov.querySelector('#piSL'); if(sl) sl.innerHTML=((PUR_NAMES&&PUR_NAMES.suppliers)||[]).map(function(n){ return '<option value="'+esc(n)+'">'; }).join(''); };
       var st='width:100%;box-sizing:border-box';
-      ov.innerHTML='<div style="background:var(--bg);border:1px solid var(--line);border-radius:12px;max-width:860px;width:100%;padding:16px 18px"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><b style="font-size:15px">Закупка по счёту</b><button class="btn" type="button" id="pfX" style="padding:3px 10px">✕</button></div>'+
+      ov.innerHTML='<div style="box-sizing:border-box;min-width:0;background:var(--bg);border:1px solid var(--line);border-radius:12px;max-width:860px;width:100%;padding:16px 18px"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><b style="font-size:15px">Закупка по счёту</b><button class="btn" type="button" id="pfX" style="padding:3px 10px">✕</button></div>'+
         '<div class="small muted" style="margin:4px 0 10px">Один счёт поставщика — все его позиции сразу. «Что купили» выбирайте из списка: позиция склада сама встанет на склад. Нет в списке — впишите новое название: его можно сразу завести на склад или оставить без склада (доставка, расходники). Суммы — как в счёте, к оплате (с НДС).</div>'+
         '<datalist id="piL"></datalist><datalist id="piSL"></datalist>'+
         '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px"><label class="small muted">Поставщик<input id="pfSup" list="piSL" style="'+st+'"></label>'+
         '<label class="small muted">Оплата<select id="pfPay" style="'+st+'"><option value="bank">Безнал / перевод</option><option value="cash">Наличные (из выданных)</option></select></label>'+
         '<label class="small muted">Дата покупки<input id="pfD" type="date" value="'+purToday()+'" max="'+purToday()+'" style="'+st+'"></label>'+
         '<label class="small muted">Счёт поставщика (PDF или фото)<input id="pfF" type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/*" style="'+st+';font-size:12px"></label></div>'+
-        '<div id="piRows" style="margin-top:12px"></div>'+
+        '<div style="overflow-x:auto"><div id="piRows" style="margin-top:12px;min-width:560px"></div></div>'+
         '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:8px"><button class="btn" type="button" id="piAdd">+ позиция</button><span class="small">Итого по счёту: <b id="piTot">0</b> ₸</span></div>'+
         '<div style="display:flex;gap:8px;align-items:center;margin-top:12px"><button class="btn primary" type="button" id="pfGo">Записать закупку</button><span class="small" id="pfMsg" style="color:var(--amber)"></span></div></div>';
       var box=ov.querySelector('#piRows'), msg=ov.querySelector('#pfMsg');
@@ -1367,8 +1367,8 @@
         if(o){ var n=purNum(r.qty), k=purNum(r.kg), s=purNum(r.amount), a=purArea(o.size,n), t=['позиция склада — приход встанет на склад']; if(a>0&&s>0) t.push(purMoney(s/a)+' ₸/м²'); else if(n>0&&s>0) t.push(purMoney(s/n)+' ₸/'+(o.unit||'ед.')); if(k>0&&s>0) t.push(purMoney(s/k)+' ₸/кг'); el.style.color='var(--green,#4bce97)'; el.textContent=t.join(' · '); }
         else { var k2=purNum(r.kg), s2=purNum(r.amount), n2=purNum(r.qty); el.style.color=r.toStock?'var(--green,#4bce97)':'var(--muted)'; el.textContent=(r.toStock?'новая позиция склада — будет заведена, цена в калькуляторе встанет из этой закупки'+(n2>0&&s2>0?' · '+purMoney(s2/n2)+' ₸/'+(r.unit||'шт'):''):'новое название — запишется без склада')+(k2>0&&s2>0?' · '+purMoney(s2/k2)+' ₸/кг':''); } };
       var draw=function(){ var inp='box-sizing:border-box;width:100%';
-        box.innerHTML='<div class="small muted" style="display:grid;grid-template-columns:minmax(200px,1fr) 90px 44px 90px 120px 28px;gap:6px;margin-bottom:3px"><span>Что купили</span><span>Кол-во</span><span></span><span>Вес, кг</span><span title="Сумма строки как в счёте поставщика — сколько заплатили, с НДС">Сумма с НДС, ₸</span><span></span></div>'+
-          rows.map(function(r,i){ return '<div style="display:grid;grid-template-columns:minmax(200px,1fr) 90px 44px 90px 120px 28px;gap:6px;align-items:center;margin-bottom:2px">'+
+        box.innerHTML='<div class="small muted" style="display:grid;grid-template-columns:minmax(150px,1fr) 90px 44px 90px 120px 28px;gap:6px;margin-bottom:3px"><span>Что купили</span><span>Кол-во</span><span></span><span>Вес, кг</span><span title="Сумма строки как в счёте поставщика — сколько заплатили, с НДС">Сумма с НДС, ₸</span><span></span></div>'+
+          rows.map(function(r,i){ return '<div style="display:grid;grid-template-columns:minmax(150px,1fr) 90px 44px 90px 120px 28px;gap:6px;align-items:center;margin-bottom:2px">'+
             '<input list="piL" data-f="title" data-i="'+i+'" value="'+esc(r.title||'')+'" placeholder="выберите из списка или впишите" style="'+inp+'">'+
             '<input data-f="qty" data-i="'+i+'" inputmode="decimal" value="'+esc(r.qty||'')+'" style="'+inp+'">'+
             '<span class="small muted" data-u="'+i+'"></span>'+
@@ -1438,7 +1438,7 @@
     // список закупок за период: что, сколько, кг, сумма, поставщик, оплата; ошибочную можно отменить
     function purListDlg(from,to){
       var t=purToday(); from=from||(t.slice(0,8)+'01'); to=to||t; var ov=purOv('purListDlg');
-      ov.innerHTML='<div style="background:var(--bg);border:1px solid var(--line);border-radius:12px;max-width:980px;width:100%;padding:16px 18px"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><b style="font-size:15px">Закупки по факту</b>'+
+      ov.innerHTML='<div style="box-sizing:border-box;min-width:0;background:var(--bg);border:1px solid var(--line);border-radius:12px;max-width:980px;width:100%;padding:16px 18px"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><b style="font-size:15px">Закупки по факту</b>'+
         '<span class="small muted">с <input id="plF" type="date" value="'+from+'"> по <input id="plT" type="date" value="'+to+'"> <button class="btn" type="button" id="plGo" style="padding:3px 10px">Показать</button></span><button class="btn" type="button" id="plX" style="padding:3px 10px">✕</button></div><div id="plBody" class="small muted" style="margin-top:10px">Загрузка…</div></div>';
       ov.querySelector('#plX').onclick=function(){ ov.remove(); }; ov.querySelector('#plGo').onclick=function(){ purListDlg(ov.querySelector('#plF').value, ov.querySelector('#plT').value); };
       fetch(WORKER+'/purchases?from='+encodeURIComponent(from)+'&to='+encodeURIComponent(to),{credentials:'include',headers:{'X-MS-Token':stkTk()}}).then(function(r){ return r.json(); }).then(function(j){
@@ -1466,7 +1466,7 @@
         var nm=String(r.name||'').toLowerCase().replace(/[^a-zа-яё0-9,.*]+/gi,' ').split(' ').filter(function(w){ return w.length>1; });
         var sc=codes.map(function(c){ var t=String(STK[c].title||'').toLowerCase(), n=0; nm.forEach(function(w){ if(t.indexOf(w)>=0) n++; }); return [c,n]; }).sort(function(a,b){ return b[1]-a[1]||String(STK[a[0]].title).localeCompare(String(STK[b[0]].title),'ru'); });
         var qn=(String(r.qty||'').replace(',','.').match(/[0-9]+(?:[.][0-9]+)?/)||[''])[0];
-        ov.innerHTML='<div style="background:var(--bg);border:1px solid var(--line);border-radius:12px;max-width:520px;width:100%;padding:16px 18px"><div style="font-weight:700;font-size:15px;margin-bottom:4px">Оприходовать на склад?</div>'+
+        ov.innerHTML='<div style="box-sizing:border-box;min-width:0;background:var(--bg);border:1px solid var(--line);border-radius:12px;max-width:520px;width:100%;padding:16px 18px"><div style="font-weight:700;font-size:15px;margin-bottom:4px">Оприходовать на склад?</div>'+
           '<div class="small muted" style="margin-bottom:10px">Заявка «'+esc(r.name||'')+'»'+(r.qty?' · '+esc(r.qty):'')+' куплена. Выберите позицию склада и проверьте количество.</div>'+
           '<select id="stkPk" style="width:100%;margin-bottom:10px">'+sc.map(function(q,i){ return '<option value="'+esc(q[0])+'"'+(i===0&&q[1]>0?' selected':'')+'>'+esc(STK[q[0]].title+(STK[q[0]].size?' · '+STK[q[0]].size:'')+' ('+(STK[q[0]].unit||'ед.')+')')+'</option>'; }).join('')+'</select>'+
           '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" type="button" id="stkPkGo">Дальше — количество</button><button class="btn" type="button" id="stkPkNo">Не на склад</button></div></div>';
