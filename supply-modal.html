@@ -1089,6 +1089,8 @@
       h+='<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px"><button class="btn primary" type="button" id="purFree" title="Счёт поставщика: несколько позиций сразу, количество и суммы, файл счёта">+ Закупка по счёту</button>'+
         '<button class="btn" type="button" id="purList">Закупки за период</button>'+
         '<span class="small muted">Все позиции счёта вносятся одним окном; одну позицию металла можно внести и через её «Остаток» → «Закупка».</span></div>';
+      (function(){ var n=0; if(ITEMS&&STK) ['mat','cmp'].forEach(function(k2){ nomList(k2).forEach(function(r){ if(purDiff(r.code,+r.u)) n++; }); });
+        if(n) h+='<div class="small" style="background:var(--bg2);border:1px solid var(--line);border-left:3px solid var(--amber);border-radius:8px;padding:6px 10px;margin-bottom:10px">Цена последней закупки отличается от цены в калькуляторе у <b>'+n+'</b> поз. (в столбце «Факт закупки» — «послед.»). '+(STK_BOSS?'Нажмите «Принять», чтобы новые расчёты шли по цене закупки.':'Цену в калькулятор принимает учредитель или руководитель.')+'</div>'; })();
       h+='<div class="nom-wrap"><div class="nom-side">';
       h+='<div class="nom-g'+(NOM.grp===''?' on':'')+'" data-ng=""><span>Все</span><i>'+rows.length+'</i></div>';
       G.list.forEach(function(s){ h+='<div class="nom-g'+(NOM.grp===s?' on':'')+'" data-ng="'+esc(s)+'"><span>'+esc(s)+'</span><i>'+G.cnt[s]+'</i></div>'; });
@@ -1228,13 +1230,13 @@
       render();
     }
     // ---------- СКЛАД: остатки, приход, расход, история ----------
-    var STK=null, STK_BUSY=false, STK_CAN=false;
+    var STK=null, STK_BUSY=false, STK_CAN=false, STK_BOSS=false;
     function stkTk(){ var tk=''; try{ tk=localStorage.getItem('ms_board_token')||''; }catch(e){} return tk; }
     function stkPost(body){ return fetch(WORKER+'/stock',{ method:'POST', credentials:'include', headers:{'Content-Type':'application/json','X-MS-Token':stkTk()}, body:JSON.stringify(body) }).then(function(r){ return r.json(); }); }
     function stkLoad(){
       if(!ITEMS) return; STK_BUSY=true;
       var items=[]; ['mat','cmp'].forEach(function(k){ ITEMS[k].forEach(function(it){ if(!it.hidden) items.push({code:it.code,sec:it.sec||'',lbl:it.lbl||'',spec:it.spec||''}); }); });
-      stkPost({items:items}).then(function(j){ STK_BUSY=false; STK=(j&&j.ok&&j.map)||{}; STK_CAN=!!(j&&j.can); if(TAB==='prices') render(); }).catch(function(){ STK_BUSY=false; STK={}; });
+      stkPost({items:items}).then(function(j){ STK_BUSY=false; STK=(j&&j.ok&&j.map)||{}; STK_CAN=!!(j&&j.can); STK_BOSS=!!(j&&j.boss); if(TAB==='prices') render(); }).catch(function(){ STK_BUSY=false; STK={}; });
     }
     function stkNum(v){ return String(Math.round(v*100)/100).replace('.',','); }
     function stkCell(code){
@@ -1292,6 +1294,7 @@
       ov.querySelector('#stkGo').onclick=go; ov.querySelector('#stkN').onkeydown=function(e){ if(e.key==='Enter') go(); }; setTimeout(function(){ try{ ov.querySelector('#stkN').focus(); }catch(e){} },50);
     }
     function stkWire(){ [].forEach.call(document.querySelectorAll('[data-stk]'),function(a){ a.onclick=function(e){ e.preventDefault(); stkDlg(a.getAttribute('data-stk')); }; });
+      [].forEach.call(document.querySelectorAll('[data-acc]'),function(a){ a.onclick=function(e){ e.preventDefault(); purAccept(a.getAttribute('data-acc')); }; });
       var pf=document.getElementById('purFree'); if(pf) pf.onclick=purFreeDlg; var pl=document.getElementById('purList'); if(pl) pl.onclick=function(){ purListDlg(); }; }
     // ===== ЗАКУПКИ ПО ФАКТУ (решение Асхата, 08.12.2026) =====
     function purToday(){ return new Date(Date.now()+5*3600000).toISOString().slice(0,10); }
@@ -1300,11 +1303,32 @@
     function purArea(size,qty){ var m=String(size||'').match(/(\d{3,5})\s*[*xх×]\s*(\d{3,5})/i); return m?(+m[1])*(+m[2])/1e6*(+qty||0):0; }
     function purPost(body){ return fetch(WORKER+'/purchases',{ method:'POST', credentials:'include', headers:{'Content-Type':'application/json','X-MS-Token':stkTk()}, body:JSON.stringify(body) }).then(function(r){ return r.json(); }); }
     // реальная цена из закупок рядом с ценой калькулятора: лист — за м², остальное — за единицу
+    // цена последней закупки в единицах калькулятора: лист — за м², остальное — за единицу
+    function purLast(code){ var x=STK&&STK[code], f=x&&x.fact; if(!f) return 0; return +(x.sheet?f.lpm2:f.lpu)||0; }
+    function purDiff(code, price){ var l=purLast(code); if(!(l>0)) return false; return !(price>0) || Math.abs(l-price)/price>0.005; }
     function stkFact(code, price){
       var x=STK&&STK[code], f=x&&x.fact; if(!f) return '<span class="muted">—</span>';
       var v=x.sheet?f.pm2:f.pu; if(!(v>0)) return '<span class="muted">—</span>';
       var d=price>0?Math.round((v-price)/price*100):null, col=d==null?'var(--muted)':Math.abs(d)<=5?'var(--green,#4bce97)':d>0?'var(--red)':'var(--amber)';
-      return '<span title="Средняя по '+f.n+' закуп.'+(f.pkg?' · '+purMoney(f.pkg)+' ₸/кг':'')+(f.kgm2?' · '+stkNum(f.kgm2)+' кг/м²':'')+(f.last?' · последняя '+String(f.last).slice(8,10)+'.'+String(f.last).slice(5,7):'')+'"><b>'+purMoney(v)+'</b>'+(d==null?'':' <span style="color:'+col+';font-size:11.5px">'+(d>0?'+':'')+d+'%</span>')+'</span>';
+      var h='<span title="Средняя по '+f.n+' закуп.'+(f.pkg?' · '+purMoney(f.pkg)+' ₸/кг':'')+(f.kgm2?' · '+stkNum(f.kgm2)+' кг/м²':'')+(f.last?' · последняя '+String(f.last).slice(8,10)+'.'+String(f.last).slice(5,7):'')+'"><b>'+purMoney(v)+'</b>'+(d==null?'':' <span style="color:'+col+';font-size:11.5px">'+(d>0?'+':'')+d+'%</span>')+'</span>';
+      // ЦЕНА В КАЛЬКУЛЯТОР — ПО ПОСЛЕДНЕЙ ЗАКУПКЕ, С ПОДТВЕРЖДЕНИЕМ (решение Асхата, 10.12.2026)
+      if(purDiff(code,price)){ var l=purLast(code), ld=String(f.ldate||'');
+        h+='<div style="font-size:11.5px;margin-top:2px;white-space:nowrap"><span class="muted" title="Цена последней закупки'+(ld?' от '+ld.slice(8,10)+'.'+ld.slice(5,7):'')+(f.lpkg?' · '+purMoney(f.lpkg)+' ₸/кг':'')+'">послед. <b style="color:var(--amber)">'+purMoney(l)+'</b></span>'+
+          (STK_BOSS?' <a href="#" data-acc="'+esc(code)+'" title="Поставить цену последней закупки в калькулятор: новые расчёты пойдут по ней" style="color:var(--green,#4bce97);text-decoration:none;font-weight:600">Принять</a>':'')+'</div>'; }
+      return h;
+    }
+    // принять цену последней закупки в калькулятор: сохраняется только эта позиция, остальные несохранённые правки не трогаем
+    function purAccept(code){
+      var kind=nomGet('mat',code)?'mat':nomGet('cmp',code)?'cmp':'', it=kind&&nomGet(kind,code), l=purLast(code); if(!it||!(l>0)) return;
+      if(!confirm('«'+nomName(it)+'»\nЦена в калькуляторе: '+(it.u>0?purMoney(it.u):'нет')+' → '+purMoney(l)+' ₸ (последняя закупка).\nНовые расчёты пойдут по новой цене. Принять?')) return;
+      var body={ knownCustom:{mat:[],cmp:[]} };
+      if(it.factory){ body[kind]={}; body[kind][code]=l; }
+      else { var c=nomClone(it); delete c.factory; delete c.hadOv; c.u=l; c.updatedAt=new Date().toISOString(); if(ME&&ME.name) c.by=ME.name; body[kind==='mat'?'customMat':'customCmp']=[c]; }
+      fetch(WORKER+'/pricing-save-materials',{ method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) }).then(function(r){ return r.json(); }).then(function(j){
+        if(!j||!j.ok) throw new Error((j&&j.error)||'?');
+        it.u=l; if(it.factory){ PR[kind]=PR[kind]||{}; PR[kind][code]=l; } else { var arr=(kind==='mat'?PR.customMat:PR.customCmp)||[]; arr.forEach(function(q){ if(q&&q.code===code) q.u=l; }); }
+        render(); var m=document.getElementById('sprMsg'); if(m){ m.textContent='Цена принята ✓ «'+nomName(it)+'» — '+purMoney(l)+' ₸. Новые расчёты пойдут по ней.'; m.style.color='var(--green)'; }
+      }).catch(function(e){ alert('Цена не сохранилась: '+(e&&e.message||e)); });
     }
     function purOv(id){ var old=document.getElementById(id); if(old) old.remove(); var ov=document.createElement('div'); ov.id=id; ov.style.cssText='position:fixed;inset:0;z-index:9000;background:rgba(0,0,0,.6);display:flex;align-items:flex-start;justify-content:center;padding:40px 12px;overflow:auto'; ov.onclick=function(e){ if(e.target===ov) ov.remove(); }; document.body.appendChild(ov); return ov; }
     // ЗАКУПКА ПО СЧЁТУ (решение Асхата, 10.12.2026): один счёт — несколько позиций. «Что купили» выбирается из списка
@@ -1321,7 +1345,7 @@
         var sl=ov.querySelector('#piSL'); if(sl) sl.innerHTML=((PUR_NAMES&&PUR_NAMES.suppliers)||[]).map(function(n){ return '<option value="'+esc(n)+'">'; }).join(''); };
       var st='width:100%;box-sizing:border-box';
       ov.innerHTML='<div style="background:var(--bg);border:1px solid var(--line);border-radius:12px;max-width:860px;width:100%;padding:16px 18px"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><b style="font-size:15px">Закупка по счёту</b><button class="btn" type="button" id="pfX" style="padding:3px 10px">✕</button></div>'+
-        '<div class="small muted" style="margin:4px 0 10px">Один счёт поставщика — все его позиции сразу. «Что купили» выбирайте из списка: позиция склада сама встанет на склад. Нет в списке — впишите новое название (запишется без склада).</div>'+
+        '<div class="small muted" style="margin:4px 0 10px">Один счёт поставщика — все его позиции сразу. «Что купили» выбирайте из списка: позиция склада сама встанет на склад. Нет в списке — впишите новое название: его можно сразу завести на склад или оставить без склада (доставка, расходники).</div>'+
         '<datalist id="piL"></datalist><datalist id="piSL"></datalist>'+
         '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px"><label class="small muted">Поставщик<input id="pfSup" list="piSL" style="'+st+'"></label>'+
         '<label class="small muted">Оплата<select id="pfPay" style="'+st+'"><option value="bank">Безнал / перевод</option><option value="cash">Наличные (из выданных)</option></select></label>'+
@@ -1332,12 +1356,15 @@
         '<div style="display:flex;gap:8px;align-items:center;margin-top:12px"><button class="btn primary" type="button" id="pfGo">Записать закупку</button><span class="small" id="pfMsg" style="color:var(--amber)"></span></div></div>';
       var box=ov.querySelector('#piRows'), msg=ov.querySelector('#pfMsg');
       var hit=function(r){ return OPT[String(r.title||'').trim().toLowerCase()]||null; };
+      var needKg=function(sig,unit){ var u=String(unit||'').trim(); return String(sig||'').charAt(0)==='s'||u===''||/п\.?\s*м/i.test(u); };
+      var grpOpts=function(){ var seen={}, o2=''; ['mat','cmp'].forEach(function(k2){ (ITEMS?nomList(k2):[]).forEach(function(it){ var g=it.sec||''; if(g&&!seen[g]){ seen[g]=1; o2+='<option value="'+esc(g)+'">'; } }); }); return o2; };
       var total=function(){ var t=0; rows.forEach(function(r){ t+=purNum(r.amount); }); ov.querySelector('#piTot').textContent=purMoney(t); };
       var hint=function(i){ var r=rows[i], o=hit(r), el=box.querySelector('[data-h="'+i+'"]'), kg=box.querySelector('[data-f="kg"][data-i="'+i+'"]'), un=box.querySelector('[data-u="'+i+'"]'); if(!el) return;
-        var pcs=o&&/шт/i.test(o.unit||''); if(un) un.textContent=o?(o.unit||''):''; if(kg){ kg.placeholder=o&&!pcs?'кг (нужен)':'если по весу'; }
+        var need=o&&needKg(o.sig,o.unit); if(un) un.textContent=o?(o.unit||''):(r.toStock?(r.unit||'шт'):''); if(kg){ kg.placeholder=need?'кг (нужен)':'если по весу'; }
+        var nb=box.querySelector('[data-n="'+i+'"]'); if(nb){ var show=!o&&!!String(r.title||'').trim(); nb.style.display=show?'flex':'none'; var ex=nb.querySelector('[data-nx]'); if(ex) ex.style.display=r.toStock?'contents':'none'; }
         if(!String(r.title||'').trim()){ el.textContent=''; return; }
         if(o){ var n=purNum(r.qty), k=purNum(r.kg), s=purNum(r.amount), a=purArea(o.size,n), t=['позиция склада — приход встанет на склад']; if(a>0&&s>0) t.push(purMoney(s/a)+' ₸/м²'); else if(n>0&&s>0) t.push(purMoney(s/n)+' ₸/'+(o.unit||'ед.')); if(k>0&&s>0) t.push(purMoney(s/k)+' ₸/кг'); el.style.color='var(--green,#4bce97)'; el.textContent=t.join(' · '); }
-        else { var k2=purNum(r.kg), s2=purNum(r.amount); el.style.color='var(--muted)'; el.textContent='новое название — запишется без склада'+(k2>0&&s2>0?' · '+purMoney(s2/k2)+' ₸/кг':''); } };
+        else { var k2=purNum(r.kg), s2=purNum(r.amount), n2=purNum(r.qty); el.style.color=r.toStock?'var(--green,#4bce97)':'var(--muted)'; el.textContent=(r.toStock?'новая позиция склада — будет заведена, цена в калькуляторе встанет из этой закупки'+(n2>0&&s2>0?' · '+purMoney(s2/n2)+' ₸/'+(r.unit||'шт'):''):'новое название — запишется без склада')+(k2>0&&s2>0?' · '+purMoney(s2/k2)+' ₸/кг':''); } };
       var draw=function(){ var inp='box-sizing:border-box;width:100%';
         box.innerHTML='<div class="small muted" style="display:grid;grid-template-columns:minmax(200px,1fr) 90px 44px 90px 120px 28px;gap:6px;margin-bottom:3px"><span>Что купили</span><span>Кол-во</span><span></span><span>Вес, кг</span><span>Сумма, ₸</span><span></span></div>'+
           rows.map(function(r,i){ return '<div style="display:grid;grid-template-columns:minmax(200px,1fr) 90px 44px 90px 120px 28px;gap:6px;align-items:center;margin-bottom:2px">'+
@@ -1347,7 +1374,15 @@
             '<input data-f="kg" data-i="'+i+'" inputmode="decimal" value="'+esc(r.kg||'')+'" style="'+inp+'">'+
             '<input data-f="amount" data-i="'+i+'" inputmode="decimal" value="'+esc(r.amount||'')+'" style="'+inp+'">'+
             '<a href="#" data-del="'+i+'" title="Убрать позицию" style="color:var(--muted);text-decoration:none;text-align:center">✕</a></div>'+
-            '<div class="small" data-h="'+i+'" style="min-height:15px;margin:0 0 6px 2px"></div>'; }).join('');
+            '<div class="small" data-h="'+i+'" style="min-height:15px;margin:0 0 2px 2px"></div>'+
+            '<div class="small muted" data-n="'+i+'" style="display:none;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 8px 2px"><label style="display:inline-flex;gap:5px;align-items:center;cursor:pointer"><input type="checkbox" data-ns="'+i+'"'+(r.toStock?' checked':'')+'> завести на склад</label>'+
+              '<span data-nx style="display:none"><select data-nk2="'+i+'" style="padding:2px 6px;font-size:12px"><option value="mat"'+(r.kind!=='cmp'?' selected':'')+'>материал</option><option value="cmp"'+(r.kind==='cmp'?' selected':'')+'>компонент</option></select>'+
+              '<input data-ng2="'+i+'" list="piG" value="'+esc(r.grp||'')+'" placeholder="группа (выберите или впишите)" style="width:210px;padding:2px 6px;font-size:12px">'+
+              '<select data-nu="'+i+'" style="padding:2px 6px;font-size:12px">'+['шт','п.м','кг','л','м²'].map(function(u){ return '<option'+((r.unit||'шт')===u?' selected':'')+'>'+u+'</option>'; }).join('')+'</select></span></div>'; }).join('')+'<datalist id="piG">'+grpOpts()+'</datalist>';
+        [].forEach.call(box.querySelectorAll('[data-ns]'),function(e){ var i=+e.getAttribute('data-ns'); e.onchange=function(){ rows[i].toStock=e.checked; if(e.checked&&!rows[i].unit) rows[i].unit='шт'; hint(i); }; });
+        [].forEach.call(box.querySelectorAll('[data-nk2]'),function(e){ var i=+e.getAttribute('data-nk2'); e.onchange=function(){ rows[i].kind=e.value; }; });
+        [].forEach.call(box.querySelectorAll('[data-ng2]'),function(e){ var i=+e.getAttribute('data-ng2'); e.oninput=function(){ rows[i].grp=e.value; }; });
+        [].forEach.call(box.querySelectorAll('[data-nu]'),function(e){ var i=+e.getAttribute('data-nu'); e.onchange=function(){ rows[i].unit=e.value; hint(i); }; });
         [].forEach.call(box.querySelectorAll('input[data-f]'),function(e){ var i=+e.getAttribute('data-i'), f=e.getAttribute('data-f'); e.oninput=function(){ rows[i][f]=e.value; hint(i); total(); }; if(f==='title') e.onchange=function(){ rows[i].title=e.value; hint(i); }; });
         [].forEach.call(box.querySelectorAll('[data-del]'),function(a){ a.onclick=function(e){ e.preventDefault(); rows.splice(+a.getAttribute('data-del'),1); if(!rows.length) rows.push({}); draw(); }; });
         rows.forEach(function(r,i){ hint(i); }); total(); };
@@ -1357,18 +1392,45 @@
       ov.querySelector('#piAdd').onclick=function(){ rows.push({}); draw(); var all=box.querySelectorAll('input[data-f="title"]'); try{ all[all.length-1].focus(); }catch(e){} };
       ov.querySelector('#pfF').onchange=function(){ var f=this.files&&this.files[0]; fileObj=null; if(!f) return; if(f.size>15*1024*1024){ msg.textContent='Файл счёта больше 15 МБ.'; this.value=''; return; } msg.textContent=''; fileObj=f; };
       ov.querySelector('#pfGo').onclick=function(){
-        var items=[], bad='';
+        var items=[], bad='', fresh=[], madeN=0;
         rows.forEach(function(r,i){ var t=String(r.title||'').trim(); if(!t&&!purNum(r.amount)&&!purNum(r.qty)) return; var o=hit(r);
           if(!t){ bad=bad||('Позиция '+(i+1)+': впишите, что купили.'); return; }
-          items.push(o?{sig:o.sig,title:o.title,unit:o.unit,size:o.size,qty:r.qty||'',kg:r.kg||'',amount:r.amount||''}:{title:t,qty:r.qty||'',kg:r.kg||'',amount:r.amount||''}); });
+          if(o){ items.push({sig:o.sig,title:o.title,unit:o.unit,size:o.size,qty:r.qty||'',kg:r.kg||'',amount:r.amount||''}); return; }
+          var it0={title:t,qty:r.qty||'',kg:r.kg||'',amount:r.amount||''}; items.push(it0);
+          if(r.toStock){ if(!(purNum(r.qty)>0)){ bad=bad||('Позиция '+(i+1)+' («'+t+'»): чтобы завести на склад, впишите количество.'); return; } if(!(purNum(r.amount)>0)){ bad=bad||('Позиция '+(i+1)+' («'+t+'»): впишите сумму.'); return; }
+            if((r.unit||'шт')==='кг'&&!purNum(r.kg)) it0.kg=r.qty;
+            fresh.push({row:r,item:it0,title:t}); } });
         if(bad){ msg.textContent=bad; return; } if(!items.length){ msg.textContent='Добавьте хотя бы одну позицию.'; return; }
         var send=function(file){ msg.style.color='var(--amber)'; msg.textContent='Записываю…';
           purPost({items:items,supplier:ov.querySelector('#pfSup').value.trim(),pay:ov.querySelector('#pfPay').value,date:ov.querySelector('#pfD').value,file:file||null}).then(function(j){
             if(!j||!j.ok){ msg.textContent=(j&&j.error)||'Не сохранилось'; return; }
-            msg.style.color='var(--green,#4bce97)'; msg.textContent='Записано: '+j.n+' поз. на '+purMoney(j.total||0)+' ₸'+(j.file?' · счёт приложен':'')+'.';
+            msg.style.color='var(--green,#4bce97)'; msg.textContent='Записано: '+j.n+' поз. на '+purMoney(j.total||0)+' ₸'+(j.file?' · счёт приложен':'')+(madeN?' · на склад заведено новых позиций: '+madeN:'')+'.';
             PUR_NAMES=null; rows=[{},{}]; fileObj=null; ov.querySelector('#pfF').value=''; draw(); stkLoad();
           }).catch(function(e){ msg.textContent='Нет связи: '+(e&&e.message||e); }); };
-        if(fileObj){ var fr=new FileReader(); fr.onload=function(){ send({name:fileObj.name,data:String(fr.result||'')}); }; fr.onerror=function(){ msg.textContent='Файл счёта не прочитался.'; }; fr.readAsDataURL(fileObj); } else send(null);
+        // НОВОЕ НАЗВАНИЕ → ПОЗИЦИЯ СКЛАДА (решение Асхата, 10.12.2026): заводим позицию номенклатуры («Прочее»: название, группа, единица),
+        // узнаём у сервера её складскую подпись, ставим цену из этой закупки и только потом записываем закупку
+        var prep=function(){ if(!fresh.length) return Promise.resolve();
+          var U={'м²':'м2','п.м':'п.м','кг':'кг','л':'л','шт':'шт'}, news=fresh.map(function(f){ var r=f.row, k=r.kind==='cmp'?'cmp':'mat', un=r.unit||'шт';
+            var it={ code:sNewCode(k), factory:false, cat:'other', attrs:{name:f.title,unit:un}, sec:String(r.grp||'').trim()||(k==='mat'?'ДРУГИЕ МАТЕРИАЛЫ':'ДРУГИЕ КОМПОНЕНТЫ'), lbl:f.title+' ('+U[un]+')', spec:'', u:0 };
+            if(k==='mat'){ it.ost=0.15; it.rah=0.04; } else { it.ost=0; it.rah=0.07; it.m=1; }
+            it.updatedAt=new Date().toISOString(); if(ME&&ME.name) it.by=ME.name; f.kind=k; f.it=it; return it; });
+          return stkPost({items:news.map(function(it){ return {code:it.code,sec:it.sec,lbl:it.lbl,spec:it.spec}; })}).then(function(j){
+            if(!j||!j.ok||!j.map) throw new Error((j&&j.error)||'склад не ответил');
+            var body={ knownCustom:{mat:[],cmp:[]}, customMat:[], customCmp:[] };
+            fresh.forEach(function(f){ var m=j.map[f.it.code]; if(!m||!m.sig) throw new Error('не удалось завести «'+f.title+'» на склад');
+              var n=purNum(f.item.qty), sm=purNum(f.item.amount), a=m.sheet?purArea(m.size,n):0; f.it.u=Math.round((a>0?sm/a:sm/n)*100)/100;
+              f.item.sig=m.sig; f.item.title=m.title||f.title; f.item.unit=m.unit||''; f.item.size=m.size||'';
+              var sv=nomClone(f.it); delete sv.factory; (f.kind==='mat'?body.customMat:body.customCmp).push(sv); });
+            if(!body.customMat.length) delete body.customMat; if(!body.customCmp.length) delete body.customCmp;
+            return fetch(WORKER+'/pricing-save-materials',{ method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) }).then(function(r){ return r.json(); }).then(function(q){
+              if(!q||!q.ok) throw new Error((q&&q.error)||'позиция не сохранилась');
+              fresh.forEach(function(f){ var c=nomClone(f.it); (f.kind==='mat'?PR.customMat:PR.customCmp).push(c); ITEMS[f.kind].push(nomClone(f.it)); if(window.__KNOWN_CUSTOM&&window.__KNOWN_CUSTOM[f.kind]) window.__KNOWN_CUSTOM[f.kind].push(f.it.code);
+                // позиция уже заведена: если закупка не запишется с первого раза, повторное нажатие не создаст её второй раз
+                var l2=lab(f.item); OPT[l2.toLowerCase()]={sig:f.item.sig,title:f.item.title,unit:f.item.unit,size:f.item.size}; f.row.title=l2; f.row.toStock=false; });
+              madeN=fresh.length; fresh=[]; draw();
+            }); }); };
+        var go2=function(file){ msg.style.color='var(--amber)'; msg.textContent='Записываю…'; prep().then(function(){ send(file); }).catch(function(e){ msg.textContent='Не получилось: '+(e&&e.message||e); }); };
+        if(fileObj){ var fr=new FileReader(); fr.onload=function(){ go2({name:fileObj.name,data:String(fr.result||'')}); }; fr.onerror=function(){ msg.textContent='Файл счёта не прочитался.'; }; fr.readAsDataURL(fileObj); } else go2(null);
       };
       setTimeout(function(){ try{ ov.querySelector('#pfSup').focus(); }catch(e){} },50);
     }
