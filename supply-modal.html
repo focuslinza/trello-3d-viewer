@@ -1334,10 +1334,10 @@
       var hit=function(r){ return OPT[String(r.title||'').trim().toLowerCase()]||null; };
       var total=function(){ var t=0; rows.forEach(function(r){ t+=purNum(r.amount); }); ov.querySelector('#piTot').textContent=purMoney(t); };
       var hint=function(i){ var r=rows[i], o=hit(r), el=box.querySelector('[data-h="'+i+'"]'), kg=box.querySelector('[data-f="kg"][data-i="'+i+'"]'), un=box.querySelector('[data-u="'+i+'"]'); if(!el) return;
-        var pcs=o&&/шт/i.test(o.unit||''); if(un) un.textContent=o?(o.unit||''):''; if(kg){ kg.disabled=!o||pcs; kg.placeholder=!o||pcs?'—':'кг'; if(kg.disabled) { kg.value=''; r.kg=''; } }
+        var pcs=o&&/шт/i.test(o.unit||''); if(un) un.textContent=o?(o.unit||''):''; if(kg){ kg.placeholder=o&&!pcs?'кг (нужен)':'если по весу'; }
         if(!String(r.title||'').trim()){ el.textContent=''; return; }
         if(o){ var n=purNum(r.qty), k=purNum(r.kg), s=purNum(r.amount), a=purArea(o.size,n), t=['позиция склада — приход встанет на склад']; if(a>0&&s>0) t.push(purMoney(s/a)+' ₸/м²'); else if(n>0&&s>0) t.push(purMoney(s/n)+' ₸/'+(o.unit||'ед.')); if(k>0&&s>0) t.push(purMoney(s/k)+' ₸/кг'); el.style.color='var(--green,#4bce97)'; el.textContent=t.join(' · '); }
-        else { el.style.color='var(--muted)'; el.textContent='новое название — запишется без склада'; } };
+        else { var k2=purNum(r.kg), s2=purNum(r.amount); el.style.color='var(--muted)'; el.textContent='новое название — запишется без склада'+(k2>0&&s2>0?' · '+purMoney(s2/k2)+' ₸/кг':''); } };
       var draw=function(){ var inp='box-sizing:border-box;width:100%';
         box.innerHTML='<div class="small muted" style="display:grid;grid-template-columns:minmax(200px,1fr) 90px 44px 90px 120px 28px;gap:6px;margin-bottom:3px"><span>Что купили</span><span>Кол-во</span><span></span><span>Вес, кг</span><span>Сумма, ₸</span><span></span></div>'+
           rows.map(function(r,i){ return '<div style="display:grid;grid-template-columns:minmax(200px,1fr) 90px 44px 90px 120px 28px;gap:6px;align-items:center;margin-bottom:2px">'+
@@ -1360,7 +1360,7 @@
         var items=[], bad='';
         rows.forEach(function(r,i){ var t=String(r.title||'').trim(); if(!t&&!purNum(r.amount)&&!purNum(r.qty)) return; var o=hit(r);
           if(!t){ bad=bad||('Позиция '+(i+1)+': впишите, что купили.'); return; }
-          items.push(o?{sig:o.sig,title:o.title,unit:o.unit,size:o.size,qty:r.qty||'',kg:r.kg||'',amount:r.amount||''}:{title:t,qty:r.qty||'',amount:r.amount||''}); });
+          items.push(o?{sig:o.sig,title:o.title,unit:o.unit,size:o.size,qty:r.qty||'',kg:r.kg||'',amount:r.amount||''}:{title:t,qty:r.qty||'',kg:r.kg||'',amount:r.amount||''}); });
         if(bad){ msg.textContent=bad; return; } if(!items.length){ msg.textContent='Добавьте хотя бы одну позицию.'; return; }
         var send=function(file){ msg.style.color='var(--amber)'; msg.textContent='Записываю…';
           purPost({items:items,supplier:ov.querySelector('#pfSup').value.trim(),pay:ov.querySelector('#pfPay').value,date:ov.querySelector('#pfD').value,file:file||null}).then(function(j){
