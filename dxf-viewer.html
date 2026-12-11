@@ -113,7 +113,8 @@
     function rememberLast(){ try { localStorage.setItem(lastKey(), JSON.stringify({ th: document.getElementById('thickness').value, mat: document.getElementById('material').value })); } catch(e){} }
     function applyLast(){ try { var l = JSON.parse(localStorage.getItem(lastKey()) || 'null'); if (!l) return;
       if (l.mat && !document.getElementById('material').value) document.getElementById('material').value = l.mat;
-      if (l.th && !document.getElementById('thickness').value) document.getElementById('thickness').value = l.th; } catch(e){} }
+      if (l.th && !document.getElementById('thickness').value) document.getElementById('thickness').value = l.th;
+      var te=document.getElementById('thickness'), ms=document.getElementById('material'); if(!te.value&&ms&&ms.selectedIndex>=0){ var t1=ms.options[ms.selectedIndex]&&ms.options[ms.selectedIndex].getAttribute('data-th'); if(t1) te.value=t1; } } catch(e){} }
     // ЗАЩИТА ОТ ДВОЙНОГО УМНОЖЕНИЯ (решение Асхата, 11.11.2026): инженер вписывает штук НА ОДНО
     // изделие; под полем сразу видно «4 на изделие × 2 = 8 на заказ». Если число делится на
     // количество изделий без остатка — перед сохранением переспрашиваем «на одно или на весь заказ?».
@@ -387,8 +388,13 @@
     // ---------- save ----------
     document.getElementById('saveBtn').addEventListener('click', function(){
       var m = window.__computed; if(!m) return;
-      if (!qtyCheckOk()) return;
       var matSel = document.getElementById('material');
+      // ТОЛЩИНА ОБЯЗАТЕЛЬНА (11.12.2026): без неё калькулятор ставит материал, но теряет резку и гибку.
+      // Материал выбран, а толщина пустая — подставляем из названия материала; не получилось — просим вписать.
+      (function(){ var te=document.getElementById('thickness'); if(parseFloat(te.value)>0) return; var o0=matSel.options[matSel.selectedIndex], t0=o0&&o0.getAttribute('data-th'); if(t0&&parseFloat(t0)>0) te.value=t0; })();
+      if (!(parseFloat(document.getElementById('thickness').value)>0) && (m.cutLenM>0 || (parseInt(document.getElementById('bendInput').value,10)||0)>0)) {
+        var ms0=document.getElementById('savedMsg'); ms0.textContent='⛔ Впишите толщину металла, мм — без неё в расчёт не попадут резка и гибка.'; ms0.style.color='#c0392b'; try{ document.getElementById('thickness').focus(); }catch(e){} return; }
+      if (!qtyCheckOk()) return;
       var matOpt = matSel.options[matSel.selectedIndex];
       var rec = {
         fileName: fileName,
@@ -403,7 +409,7 @@
         unitName: m.unitName,
         savedAt: Date.now()
       };
-      var msg = document.getElementById('savedMsg');
+      var msg = document.getElementById('savedMsg'); msg.style.color='';
       msg.textContent = 'Сохранение…';
       var W = (window.WORKER_URL||'').replace(/\/$/,'');
       fetch(W+'/dxf-save', { method:'POST', headers:{'Content-Type':'application/json'},

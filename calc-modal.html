@@ -874,6 +874,9 @@
       var perFileOps=[]; // для таблицы-разбивки: {fileName, kind, thickness, qty}
       keys.forEach(function(k){
         var m=dxfMetrics[k]||{}; var q=+m.quantity||1; var th=+m.thicknessMm||0;
+        // ТОЛЩИНА НЕ ЗАПИСАНА В DXF-РАСЧЁТЕ, НО МАТЕРИАЛ ВЫБРАН (заказ «лифтовый портал», 11.12.2026: материал «0,8мм» встал,
+        // а резка и гибка — нет): берём толщину из названия материала, чтобы работы не терялись
+        if(!th){ var _ml=(m.materialCode&&CALC.MAT&&CALC.MAT[m.materialCode]&&CALC.MAT[m.materialCode].lbl)||m.material||''; var _mt=String(_ml).replace(',','.').match(/([0-9.]+)\s*мм/i); if(_mt&&parseFloat(_mt[1])>0) th=parseFloat(_mt[1]); }
         var fname = m.fileName || k;
         if(m.cutLenM>0){
           if(m.tube){ var thb=nearestTh(th)||th||1.5; var kb='cutTube|'+thb; cutAgg[kb]=(cutAgg[kb]||{kind:'cutTube',thickness:thb,qty:0}); cutAgg[kb].qty+=m.cutLenM*q; perFileOps.push({fileName:fname,kind:'cutTube',thickness:thb,qty:round3(m.cutLenM*q)}); }
