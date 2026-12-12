@@ -1088,7 +1088,7 @@
 
       h+='<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px"><button class="btn primary" type="button" id="purFree" title="Счёт поставщика: несколько позиций сразу, количество и суммы, файл счёта">+ Закупка по счёту</button>'+
         '<button class="btn" type="button" id="purList">Закупки за период</button>'+
-        '<button class="btn" type="button" id="stkRevBtn" title="Пересчитали склад по факту — вписать остатки по всем позициям разом">Ревизия</button>'+
+        '<button class="btn" type="button" id="stkRevBtn" style="'+(STK_BOSS?'':'display:none')+'" title="Пересчитали склад по факту — вписать остатки по всем позициям разом">Ревизия</button>'+
         '<span class="small muted">Все позиции счёта вносятся одним окном; одну позицию металла можно внести и через её «Остаток» → «Закупка».</span></div>';
       (function(){ var n=0; if(ITEMS&&STK) ['mat','cmp'].forEach(function(k2){ nomList(k2).forEach(function(r){ if(purDiff(r.code,+r.u)) n++; }); });
         if(n) h+='<div class="small" style="background:var(--bg2);border:1px solid var(--line);border-left:3px solid var(--amber);border-radius:8px;padding:6px 10px;margin-bottom:10px">Цена последней закупки отличается от цены в калькуляторе у <b>'+n+'</b> поз. (в столбце «Факт закупки» — «послед.»). '+(STK_BOSS?'Нажмите «Принять», чтобы новые расчёты шли по цене закупки.':'Цену в калькулятор принимает учредитель или руководитель.')+'</div>'; })();
@@ -1255,7 +1255,7 @@
         '<div class="small muted" style="margin-top:2px">На складе: <b id="stkNow" style="color:#e6edf3">'+(x.qty==null?'не внесён':stkNum(x.qty)+' '+esc(x.unit||''))+'</b>'+(x.at?' · '+esc(String(x.at).slice(8,10)+'.'+String(x.at).slice(5,7))+(x.by?' · '+esc(x.by):''):'')+'</div></div>'+
         '<button class="btn" type="button" id="stkX" style="padding:3px 10px">✕</button></div>';
       if(STK_CAN){
-        h+='<div class="nom-seg" style="margin:12px 0 8px">'+['buy','in','out','set'].map(function(k){ return '<span data-sk="'+k+'" class="'+(k===kind?'on':'')+'">'+KL[k]+'</span>'; }).join('')+'</div>'+
+        h+='<div class="nom-seg" style="margin:12px 0 8px">'+(STK_BOSS?['buy','in','out','set']:['buy','in']).map(function(k){ return '<span data-sk="'+k+'" class="'+(k===kind?'on':'')+'">'+KL[k]+'</span>'; }).join('')+'</div>'+
           '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><input id="stkN" inputmode="decimal" placeholder="Количество, '+esc(x.unit||'ед.')+'" value="'+esc((preset&&preset.n)||'')+'" style="width:150px">'+
           '<input id="stkNote" placeholder="Примечание (поставщик, накладная…)" value="'+esc((preset&&preset.note)||'')+'" style="flex:1;min-width:160px"><button class="btn primary" type="button" id="stkGo">Записать</button></div>'+
           '<div id="stkBuy" style="display:'+(kind==='buy'?'grid':'none')+';grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px 10px;margin-top:10px">'+
@@ -1271,7 +1271,7 @@
       ov.innerHTML=h; document.body.appendChild(ov);
       var close=function(){ ov.remove(); }; ov.querySelector('#stkX').onclick=close; ov.onclick=function(e){ if(e.target===ov) close(); };
       var hist=function(){ fetch(WORKER+'/stock?hist='+encodeURIComponent(x.sig),{credentials:'include',headers:{'X-MS-Token':stkTk()}}).then(function(r){return r.json();}).then(function(j){
-        var KN={'in':'приход','out':'расход','set':'по факту','cut':'списано'}, m=(j&&j.moves)||[], box=ov.querySelector('#stkHist'); if(!box) return;
+        var KN={'in':'приход','out':'расход','set':'по факту','cut':'списано','cmp':'списано'}, m=(j&&j.moves)||[], box=ov.querySelector('#stkHist'); if(!box) return;
         box.innerHTML=m.length?'<table style="width:100%;border-collapse:collapse">'+m.map(function(q){ return '<tr style="border-top:1px solid var(--line)"><td style="padding:4px 6px 4px 0;white-space:nowrap">'+esc(String(q.at||'').slice(8,10)+'.'+String(q.at||'').slice(5,7)+' '+String(q.at||'').slice(11,16))+'</td><td style="padding:4px 6px">'+esc(KN[q.kind]||q.kind)+'</td><td style="padding:4px 6px;text-align:right;white-space:nowrap;color:'+(q.delta<0?'var(--red)':'var(--green)')+'">'+(q.delta>0?'+':'')+stkNum(q.delta)+'</td><td style="padding:4px 6px;text-align:right;white-space:nowrap">= '+stkNum(q.after)+'</td><td style="padding:4px 0 4px 6px">'+esc(q.note||'')+(q.by_name?' <span class="muted">· '+esc(String(q.by_name).split(' ')[0])+'</span>':'')+'</td></tr>'; }).join('')+'</table>':'Движений пока нет.';
       }).catch(function(){}); }; hist();
       if(!STK_CAN) return;
@@ -1469,7 +1469,7 @@
     }
     // РЕВИЗИЯ СКЛАДА (решение Асхата, 12.12.2026): один список всех позиций, поле «по факту», печать бланка, сохранение разом
     function stkRevDlg(){
-      if(!STK_CAN){ alert('Ревизию проводит снабженец, руководитель или тот, кому в должности дано право «Ведёт склад».'); return; }
+      if(!STK_BOSS){ alert('Ревизию склада проводит только руководитель.'); return; }
       if(!STK||!ITEMS){ alert('Склад ещё загружается — попробуйте через пару секунд.'); return; }
       var ov=purOv('stkRev'), list=[], seen={}, DK='ms_stk_rev_draft', draft={};
       try{ draft=JSON.parse(localStorage.getItem(DK)||'{}')||{}; }catch(e){ draft={}; }
