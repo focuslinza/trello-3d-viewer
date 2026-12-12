@@ -1088,6 +1088,7 @@
 
       h+='<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px"><button class="btn primary" type="button" id="purFree" title="Счёт поставщика: несколько позиций сразу, количество и суммы, файл счёта">+ Закупка по счёту</button>'+
         '<button class="btn" type="button" id="purList">Закупки за период</button>'+
+        '<button class="btn" type="button" id="stkRevBtn" title="Пересчитали склад по факту — вписать остатки по всем позициям разом">Ревизия</button>'+
         '<span class="small muted">Все позиции счёта вносятся одним окном; одну позицию металла можно внести и через её «Остаток» → «Закупка».</span></div>';
       (function(){ var n=0; if(ITEMS&&STK) ['mat','cmp'].forEach(function(k2){ nomList(k2).forEach(function(r){ if(purDiff(r.code,+r.u)) n++; }); });
         if(n) h+='<div class="small" style="background:var(--bg2);border:1px solid var(--line);border-left:3px solid var(--amber);border-radius:8px;padding:6px 10px;margin-bottom:10px">Цена последней закупки отличается от цены в калькуляторе у <b>'+n+'</b> поз. (в столбце «Факт закупки» — «послед.»). '+(STK_BOSS?'Нажмите «Принять», чтобы новые расчёты шли по цене закупки.':'Цену в калькулятор принимает учредитель или руководитель.')+'</div>'; })();
@@ -1296,7 +1297,7 @@
     }
     function stkWire(){ [].forEach.call(document.querySelectorAll('[data-stk]'),function(a){ a.onclick=function(e){ e.preventDefault(); stkDlg(a.getAttribute('data-stk')); }; });
       [].forEach.call(document.querySelectorAll('[data-acc]'),function(a){ a.onclick=function(e){ e.preventDefault(); purAccept(a.getAttribute('data-acc')); }; });
-      var pf=document.getElementById('purFree'); if(pf) pf.onclick=purFreeDlg; var pl=document.getElementById('purList'); if(pl) pl.onclick=function(){ purListDlg(); }; }
+      var pf=document.getElementById('purFree'); if(pf) pf.onclick=purFreeDlg; var rb=document.getElementById('stkRevBtn'); if(rb) rb.onclick=stkRevDlg; var pl=document.getElementById('purList'); if(pl) pl.onclick=function(){ purListDlg(); }; }
     // ===== ЗАКУПКИ ПО ФАКТУ (решение Асхата, 08.12.2026) =====
     function purToday(){ return new Date(Date.now()+5*3600000).toISOString().slice(0,10); }
     function purNum(v){ var n=+String(v==null?'':v).replace(/\s+/g,'').replace(',','.'); return n>0?n:0; }
@@ -1443,6 +1444,49 @@
         if(fileObj){ var fr=new FileReader(); fr.onload=function(){ go2({name:fileObj.name,data:String(fr.result||'')}); }; fr.onerror=function(){ msg.textContent='Файл счёта не прочитался.'; }; fr.readAsDataURL(fileObj); } else go2(null);
       };
       setTimeout(function(){ try{ ov.querySelector('#pfSup').focus(); }catch(e){} },50);
+    }
+    // РЕВИЗИЯ СКЛАДА (решение Асхата, 12.12.2026): один список всех позиций, поле «по факту», печать бланка, сохранение разом
+    function stkRevDlg(){
+      if(!STK_CAN){ alert('Ревизию проводит снабженец, руководитель или тот, кому в должности дано право «Ведёт склад».'); return; }
+      if(!STK||!ITEMS){ alert('Склад ещё загружается — попробуйте через пару секунд.'); return; }
+      var ov=purOv('stkRev'), list=[], seen={}, DK='ms_stk_rev_draft', draft={};
+      try{ draft=JSON.parse(localStorage.getItem(DK)||'{}')||{}; }catch(e){ draft={}; }
+      ['mat','cmp'].forEach(function(k){ nomList(k).forEach(function(r){ var x=STK[r.code]; if(!x||!x.sig||seen[x.sig]) return; seen[x.sig]=1;
+        list.push({sig:x.sig,title:x.title||nomName(r),unit:x.unit||'',size:x.size||'',qty:x.qty,sec:r.sec||'',kind:k,name:nomName(r)}); }); });
+      var groups=[], gi={}; list.forEach(function(x){ var g=(x.kind==='mat'?'':'Компоненты · ')+(x.sec||'Прочее'); if(gi[g]==null){ gi[g]=groups.length; groups.push({name:g,items:[]}); } groups[gi[g]].items.push(x); });
+      var td='padding:4px 8px;border-bottom:1px solid var(--line)';
+      var h='<div style="box-sizing:border-box;min-width:0;background:var(--bg);border:1px solid var(--line);border-radius:12px;max-width:900px;width:100%;padding:16px 18px">'+
+        '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><b style="font-size:15px">Ревизия склада</b><span style="display:flex;gap:8px;align-items:center"><button class="btn" type="button" id="rvPrint">Печать бланка</button><button class="btn" type="button" id="rvX" style="padding:3px 10px">✕</button></span></div>'+
+        '<div class="small muted" style="margin:4px 0 10px">Впишите, сколько лежит на складе по факту. Листы — в листах, остальное — в единице позиции. Пустое поле позицию не трогает; ноль — «нет на складе». Вписанное сохраняется как черновик на этом компьютере, пока не нажмёте «Сохранить ревизию».</div>'+
+        '<input id="rvQ" placeholder="Поиск по названию" style="width:100%;box-sizing:border-box;margin-bottom:8px">'+
+        '<div style="max-height:56vh;overflow:auto;border:1px solid var(--line);border-radius:8px"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr style="position:sticky;top:0;background:var(--bg2);text-align:left"><th style="'+td+'">Наименование</th><th style="'+td+'">Размер</th><th style="'+td+';text-align:right">В системе</th><th style="'+td+';text-align:right;width:120px">По факту</th><th style="'+td+'">Ед.</th></tr></thead><tbody>';
+      groups.forEach(function(g){ h+='<tr data-g><td colspan="5" style="'+td+';background:var(--bg2);font-weight:600;font-size:12px">'+esc(g.name)+' <span class="muted">· '+g.items.length+'</span></td></tr>';
+        g.items.forEach(function(x){ var dv=draft[x.sig]; h+='<tr data-r="'+esc((x.name+' '+x.sec+' '+x.size).toLowerCase())+'"><td style="'+td+'">'+esc(x.name)+'</td><td style="'+td+'" class="muted">'+esc(x.size||'')+'</td><td style="'+td+';text-align:right">'+(x.qty==null?'<span class="muted">не внесён</span>':stkNum(+x.qty))+'</td>'+
+          '<td style="'+td+';text-align:right"><input data-rv="'+esc(x.sig)+'" inputmode="decimal" value="'+esc(dv==null?'':dv)+'" style="width:100px;box-sizing:border-box;text-align:right"></td><td style="'+td+'" class="muted">'+esc(x.unit||'')+'</td></tr>'; }); });
+      h+='</tbody></table></div><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px"><button class="btn primary" type="button" id="rvGo">Сохранить ревизию</button><span class="small" id="rvCnt"></span><span class="small" id="rvMsg" style="color:var(--amber)"></span></div></div>';
+      ov.innerHTML=h;
+      var by={}; list.forEach(function(x){ by[x.sig]=x; });
+      var msg=ov.querySelector('#rvMsg'), inputs=[].slice.call(ov.querySelectorAll('[data-rv]'));
+      var count=function(){ var n=0, d=0; inputs.forEach(function(e){ var v=String(e.value).trim(); if(v==='') return; n++; var x=by[e.getAttribute('data-rv')], f=+v.replace(',','.'); if(x&&(x.qty==null||Math.abs(f-(+x.qty))>0.004)) d++; e.style.borderColor=(f>=0)?'':'var(--red)'; });
+        ov.querySelector('#rvCnt').textContent='Вписано: '+n+' из '+inputs.length+(n?' · отличается от системы: '+d:''); };
+      var save=function(){ var o={}; inputs.forEach(function(e){ var v=String(e.value).trim(); if(v!=='') o[e.getAttribute('data-rv')]=v; }); try{ localStorage.setItem(DK,JSON.stringify(o)); }catch(e){} };
+      inputs.forEach(function(e,i){ e.oninput=function(){ count(); save(); }; e.onkeydown=function(ev){ if(ev.key==='Enter'||ev.key==='ArrowDown'){ ev.preventDefault(); for(var j=i+1;j<inputs.length;j++){ if(inputs[j].closest('tr').style.display!=='none'){ inputs[j].focus(); inputs[j].select(); break; } } } else if(ev.key==='ArrowUp'){ ev.preventDefault(); for(var j2=i-1;j2>=0;j2--){ if(inputs[j2].closest('tr').style.display!=='none'){ inputs[j2].focus(); inputs[j2].select(); break; } } } }; });
+      count();
+      ov.querySelector('#rvQ').oninput=function(){ var q=this.value.trim().toLowerCase(); [].forEach.call(ov.querySelectorAll('tr[data-r]'),function(tr){ tr.style.display=(!q||tr.getAttribute('data-r').indexOf(q)>=0)?'':'none'; }); [].forEach.call(ov.querySelectorAll('tr[data-g]'),function(tr){ tr.style.display=q?'none':''; }); };
+      ov.querySelector('#rvX').onclick=function(){ ov.remove(); };
+      ov.querySelector('#rvPrint').onclick=function(){ var d=new Date(), ds=('0'+d.getDate()).slice(-2)+'.'+('0'+(d.getMonth()+1)).slice(-2)+'.'+d.getFullYear();
+        var p='<!doctype html><html><head><meta charset="utf-8"><title>Ревизия склада '+ds+'</title><style>body{font:12px Arial,sans-serif;margin:14mm}h1{font-size:16px;margin:0 0 4px}table{width:100%;border-collapse:collapse;margin-top:8px}td,th{border:1px solid #999;padding:3px 6px;text-align:left}th{background:#eee}.g td{background:#ddd;font-weight:bold}.n{text-align:right;width:70px}.f{width:90px}tr{page-break-inside:avoid}</style></head><body><h1>Ревизия склада — '+ds+'</h1><div>Листы считаем в листах, остальное — в указанной единице. Считал: ____________________ Подпись: __________</div><table><thead><tr><th>№</th><th>Наименование</th><th>Размер</th><th>Ед.</th><th class="n">В системе</th><th class="f">По факту</th></tr></thead><tbody>', n=0;
+        groups.forEach(function(g){ p+='<tr class="g"><td colspan="6">'+esc(g.name)+'</td></tr>'; g.items.forEach(function(x){ n++; p+='<tr><td>'+n+'</td><td>'+esc(x.name)+'</td><td>'+esc(x.size||'')+'</td><td>'+esc(x.unit||'')+'</td><td class="n">'+(x.qty==null?'—':stkNum(+x.qty))+'</td><td class="f"></td></tr>'; }); });
+        p+='</tbody></table></body></html>';
+        var w=window.open('','_blank'); if(!w){ alert('Браузер не дал открыть окно печати — разрешите всплывающие окна для mes.ttms.kz.'); return; } w.document.open(); w.document.write(p); w.document.close(); setTimeout(function(){ try{ w.focus(); w.print(); }catch(e){} },300); };
+      ov.querySelector('#rvGo').onclick=function(){ var rev=[], badN=0; inputs.forEach(function(e){ var v=String(e.value).trim(); if(v==='') return; var f=+v.replace(/\s+/g,'').replace(',','.'); if(!(f>=0)){ badN++; return; } var x=by[e.getAttribute('data-rv')]; rev.push({sig:x.sig,title:x.title,unit:x.unit,n:v}); });
+        if(badN){ msg.style.color='var(--red)'; msg.textContent='Исправьте поля, выделенные красным: количество вписывается числом.'; return; }
+        if(!rev.length){ msg.textContent='Впишите хотя бы одно количество.'; return; }
+        if(!confirm('Сохранить ревизию? Остатки по '+rev.length+' поз. станут такими, как вы вписали.')) return;
+        msg.style.color='var(--amber)'; msg.textContent='Сохраняю…';
+        stkPost({revision:rev}).then(function(j){ if(!j||!j.ok){ msg.style.color='var(--red)'; msg.textContent=(j&&j.error)||'Не сохранилось'; return; }
+          try{ localStorage.removeItem(DK); }catch(e){} msg.style.color='var(--green,#4bce97)'; msg.textContent='Ревизия сохранена: '+j.n+' поз., изменилось '+j.changed+'.'; stkLoad(); setTimeout(function(){ try{ ov.remove(); }catch(e){} },1800);
+        }).catch(function(e){ msg.style.color='var(--red)'; msg.textContent='Нет связи: '+(e&&e.message||e)+'. Вписанное сохранено в черновике.'; }); };
     }
     // список закупок за период: что, сколько, кг, сумма, поставщик, оплата; ошибочную можно отменить
     function purListDlg(from,to){
