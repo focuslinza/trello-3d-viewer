@@ -1338,10 +1338,10 @@
     var PUR_NAMES=null;
     function purFreeDlg(){
       if(!STK_CAN){ alert('Закупки вносит снабженец, руководитель или тот, кому в должности дано право «Ведёт склад».'); return; }
-      var ov=purOv('purFreeDlg'), OPT={}, optHtml='', rows=[{},{}], fileObj=null;
+      var ov=purOv('purFreeDlg'), OPT={}, OPTN={}, optHtml='', rows=[{},{}], fileObj=null;
       var lab=function(x){ return String(x.title||'')+(x.size?' '+x.size:''); };
-      var build=function(){ OPT={}; optHtml=''; var seen={};
-        Object.keys(STK||{}).forEach(function(c){ var x=STK[c]; if(!x||!x.sig||!x.title) return; var l=lab(x); if(seen[l.toLowerCase()]) return; seen[l.toLowerCase()]=1; OPT[l.toLowerCase()]={sig:x.sig,title:x.title,unit:x.unit||'',size:x.size||''}; optHtml+='<option value="'+esc(l)+'">склад · '+esc(x.unit||'')+'</option>'; });
+      var build=function(){ OPT={}; OPTN={}; optHtml=''; var seen={};
+        Object.keys(STK||{}).forEach(function(c){ var x=STK[c]; if(!x||!x.sig||!x.title) return; var l=lab(x); if(seen[l.toLowerCase()]) return; seen[l.toLowerCase()]=1; OPT[l.toLowerCase()]={sig:x.sig,title:x.title,unit:x.unit||'',size:x.size||''}; OPTN[String(l).toLowerCase().replace(/\s+/g,'').replace(/[xх×]/g,'*').replace(/,/g,'.')]=OPT[l.toLowerCase()]; optHtml+='<option value="'+esc(l)+'">склад · '+esc(x.unit||'')+'</option>'; });
         ((PUR_NAMES&&PUR_NAMES.free)||[]).forEach(function(n){ var l=String(n.title||''); if(!l||seen[l.toLowerCase()]) return; seen[l.toLowerCase()]=1; optHtml+='<option value="'+esc(l)+'">без склада</option>'; });
         var dl=ov.querySelector('#piL'); if(dl) dl.innerHTML=optHtml;
         var sl=ov.querySelector('#piSL'); if(sl) sl.innerHTML=((PUR_NAMES&&PUR_NAMES.suppliers)||[]).map(function(n){ return '<option value="'+esc(n)+'">'; }).join(''); };
@@ -1358,17 +1358,34 @@
         '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:8px"><button class="btn" type="button" id="piAdd">+ позиция</button><span class="small">Итого по счёту: <b id="piTot">0</b> ₸</span></div>'+
         '<div style="display:flex;gap:8px;align-items:center;margin-top:12px"><button class="btn primary" type="button" id="pfGo">Записать закупку</button><span class="small" id="pfMsg" style="color:var(--amber)"></span></div></div>';
       var box=ov.querySelector('#piRows'), msg=ov.querySelector('#pfMsg');
-      var hit=function(r){ return OPT[String(r.title||'').trim().toLowerCase()]||null; };
+      // НОВОЕ НАЗВАНИЕ — В СВОЮ ГРУППУ, БЕЗ ДВОЙНИКОВ (решение Асхата, 12.12.2026): по названию определяем вид позиции
+      // (лист, профиль, труба, пруток…) теми же правилами, что и «Номенклатура»; если такая позиция уже есть — берём её,
+      // если нет — заводим в её группе («ПРОФИЛЬ 304 нерж»), а не в «ДРУГИЕ МАТЕРИАЛЫ»
+      var nrm=function(t){ return String(t||'').toLowerCase().replace(/\s+/g,'').replace(/[xх×]/g,'*').replace(/,/g,'.'); };
+      var RC={}, recog=function(title){ var t=String(title||'').trim(); if(!t) return null; if(RC[t]!==undefined) return RC[t]; var res=null;
+        try{ ['mat','cmp'].some(function(k){ return nomSchemasOf(k).some(function(sc){ if(sc.id==='other'||!sc.guess||!sc.guess(t,{})) return false;
+          var t2=t.replace(/([0-9])\s*[xх×]\s*(?=[0-9])/gi,'$1*'); var a=sc.parse({sec:'',lbl:t2,spec:''})||{}; if(!(sc.req||[]).every(function(q){ return a[q]!=null&&a[q]!==''; })) return false;
+          var it={cat:sc.id,attrs:a,sec:'',lbl:'',spec:''}; nomRebuild(k,it); if(!it.sec||/\?/.test(it.lbl)) return false;
+          var same=nomList(k).filter(function(x){ return nrm(x.sec)===nrm(it.sec)&&nrm(x.lbl)===nrm(it.lbl)&&(!it.spec||!x.spec||nrm(x.spec)===nrm(it.spec)); }), ex=null;
+          same.some(function(x){ var st=STK&&STK[x.code]; if(st&&st.sig){ ex={sig:st.sig,title:st.title,unit:st.unit||'',size:st.size||''}; return true; } return false; });
+          res={kind:k,sc:sc,it:it,unit:nomUnit(k,it),exist:ex}; return true; }); }); }catch(e){ res=null; }
+        RC[t]=res; return res; };
+      var hit=function(r){ var t=String(r.title||'').trim(); if(!t) return null; var o=OPT[t.toLowerCase()]||OPTN[nrm(t)]; if(o) return o; var rc=recog(t); return (rc&&rc.exist)||null; };
+      var newRec=function(r){ var rc=recog(r.title); return (rc&&!rc.exist)?rc:null; };
+      var unitOf=function(r){ var rc=newRec(r); return rc?rc.unit:(r.unit||'шт'); };
       var needKg=function(sig,unit){ var u=String(unit||'').trim(); return String(sig||'').charAt(0)==='s'||u===''||/п\.?\s*м/i.test(u); };
       var grpOpts=function(){ var seen={}, o2=''; ['mat','cmp'].forEach(function(k2){ (ITEMS?nomList(k2):[]).forEach(function(it){ var g=it.sec||''; if(g&&!seen[g]){ seen[g]=1; o2+='<option value="'+esc(g)+'">'; } }); }); return o2; };
       var total=function(){ var t=0; rows.forEach(function(r){ t+=purNum(r.amount); }); ov.querySelector('#piTot').textContent=purMoney(t); };
       var hint=function(i){ var r=rows[i], o=hit(r), el=box.querySelector('[data-h="'+i+'"]'), kg=box.querySelector('[data-f="kg"][data-i="'+i+'"]'), un=box.querySelector('[data-u="'+i+'"]'); if(!el) return;
-        var need=o&&needKg(o.sig,o.unit); if(un) un.textContent=o?(o.unit||''):(r.toStock?(r.unit==='м²'?'л.':(r.unit||'шт')):''); var qe=box.querySelector('[data-f="qty"][data-i="'+i+'"]'); if(qe) qe.placeholder=(!o&&r.toStock&&r.unit==='м²')?'листов':''; if(kg){ kg.placeholder=need?'кг (нужен)':'если по весу'; }
-        var nb=box.querySelector('[data-n="'+i+'"]'); if(nb){ var show=!o&&!!String(r.title||'').trim(); nb.style.display=show?'flex':'none'; var ex=nb.querySelector('[data-nx]'); if(ex) ex.style.display=r.toStock?'contents':'none'; var sz=nb.querySelector('[data-nz]'); if(sz) sz.style.display=(r.toStock&&r.unit==='м²')?'':'none'; }
+        var need=o&&needKg(o.sig,o.unit); var rc=o?null:newRec(r); if(rc&&r.toStock==null){ r.toStock=true; r.autoStock=true; } else if(!rc&&r.autoStock){ r.toStock=null; r.autoStock=false; } var uu=unitOf(r);
+        if(rc&&rc.it.attrs&&rc.it.attrs.fmt&&!r.sizeTouched){ r.size=rc.it.attrs.fmt; var si=box.querySelector('[data-nsz="'+i+'"]'); if(si) si.value=r.size; } if(uu==='м²'&&!r.size) r.size='1250*2500';
+        if(un) un.textContent=o?(o.unit||''):(r.toStock?(uu==='м²'?'л.':uu):''); var qe=box.querySelector('[data-f="qty"][data-i="'+i+'"]'); if(qe) qe.placeholder=(!o&&r.toStock&&uu==='м²')?'листов':''; if(kg){ kg.placeholder=need?'кг (нужен)':'если по весу'; }
+        var nb=box.querySelector('[data-n="'+i+'"]'); if(nb){ var show=!o&&!!String(r.title||'').trim(); nb.style.display=show?'flex':'none'; var cb=nb.querySelector('[data-ns]'); if(cb) cb.checked=!!r.toStock; var ex=nb.querySelector('[data-nx]'); if(ex) ex.style.display=(r.toStock&&!rc)?'contents':'none'; var sz=nb.querySelector('[data-nz]'); if(sz) sz.style.display=(r.toStock&&uu==='м²')?'':'none';
+          var ri=nb.querySelector('[data-nr]'); if(ri){ ri.style.display=(r.toStock&&rc)?'':'none'; if(rc) ri.textContent='→ группа «'+rc.it.sec+'», позиция «'+nomName(rc.it)+'», цена за '+rc.unit; } }
         if(!String(r.title||'').trim()){ el.textContent=''; return; }
-        if(o){ var n=purNum(r.qty), k=purNum(r.kg), s=purNum(r.amount), a=purArea(o.size,n), t=['позиция склада — приход встанет на склад']; if(a>0&&s>0) t.push(purMoney(s/a)+' ₸/м²'); else if(n>0&&s>0) t.push(purMoney(s/n)+' ₸/'+(o.unit||'ед.')); if(k>0&&s>0) t.push(purMoney(s/k)+' ₸/кг'); el.style.color='var(--green,#4bce97)'; el.textContent=t.join(' · '); }
+        if(o){ var n=purNum(r.qty), k=purNum(r.kg), s=purNum(r.amount), a=purArea(o.size,n), t=[(OPT[String(r.title||'').trim().toLowerCase()]?'позиция склада':'это позиция склада «'+lab(o)+'»')+' — приход встанет на склад']; if(a>0&&s>0) t.push(purMoney(s/a)+' ₸/м²'); else if(n>0&&s>0) t.push(purMoney(s/n)+' ₸/'+(o.unit||'ед.')); if(k>0&&s>0) t.push(purMoney(s/k)+' ₸/кг'); el.style.color='var(--green,#4bce97)'; el.textContent=t.join(' · '); }
         else { var k2=purNum(r.kg), s2=purNum(r.amount), n2=purNum(r.qty); el.style.color=r.toStock?'var(--green,#4bce97)':'var(--muted)'; var tx='новое название — запишется без склада';
-          if(r.toStock){ var u2=r.unit||'шт';
+          if(r.toStock){ var u2=uu;
             if(u2==='м²'){ var a2=purArea(String(r.size||'').replace('*','×'),n2); tx='новая позиция склада (лист '+esc(r.size||'?')+')'+(a2>0?': '+stkNum(n2)+' л. = '+stkNum(Math.round(a2*1000)/1000)+' м²':' — впишите размер листа и количество листов')+(a2>0&&s2>0?' · цена в калькуляторе: '+purMoney(s2/a2)+' ₸ за 1 м²':''); }
             else tx='новая позиция склада'+(n2>0&&s2>0?' · цена в калькуляторе: '+purMoney(s2/n2)+' ₸ за 1 '+u2:' — впишите количество ('+u2+') и сумму'); }
           el.textContent=tx+(k2>0&&s2>0?' · '+purMoney(s2/k2)+' ₸/кг':''); } };
@@ -1383,12 +1400,12 @@
             '<a href="#" data-del="'+i+'" title="Убрать позицию" style="color:var(--muted);text-decoration:none;text-align:center">✕</a></div>'+
             '<div class="small" data-h="'+i+'" style="min-height:15px;margin:0 0 2px 2px"></div>'+
             '<div class="small muted" data-n="'+i+'" style="display:none;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 8px 2px"><label style="display:inline-flex;gap:5px;align-items:center;cursor:pointer"><input type="checkbox" data-ns="'+i+'"'+(r.toStock?' checked':'')+'> завести на склад</label>'+
-              '<span data-nx style="display:none"><select data-nk2="'+i+'" style="padding:2px 6px;font-size:12px"><option value="mat"'+(r.kind!=='cmp'?' selected':'')+'>материал</option><option value="cmp"'+(r.kind==='cmp'?' selected':'')+'>компонент</option></select>'+
+              '<b data-nr style="display:none;color:var(--green,#4bce97);font-weight:600"></b><span data-nx style="display:none"><select data-nk2="'+i+'" style="padding:2px 6px;font-size:12px"><option value="mat"'+(r.kind!=='cmp'?' selected':'')+'>материал</option><option value="cmp"'+(r.kind==='cmp'?' selected':'')+'>компонент</option></select>'+
               '<input data-ng2="'+i+'" list="piG" value="'+esc(r.grp||'')+'" placeholder="группа (выберите или впишите)" style="width:210px;padding:2px 6px;font-size:12px">'+
-              '<span>цена и количество за:</span><select data-nu="'+i+'" style="padding:2px 6px;font-size:12px;font-weight:600">'+[['м²','м² (лист)'],['п.м','п.м (труба, профиль)'],['шт','шт'],['кг','кг'],['л','л']].map(function(u){ return '<option value="'+u[0]+'"'+((r.unit||'шт')===u[0]?' selected':'')+'>'+u[1]+'</option>'; }).join('')+'</select>'+
-              '<span data-nz style="display:none">размер листа, мм <input data-nsz="'+i+'" value="'+esc(r.size||'1250*2500')+'" list="piZ" style="width:100px;padding:2px 6px;font-size:12px"></span></span></div>'; }).join('')+'<datalist id="piZ"><option value="1250*2500"><option value="1000*2000"><option value="1500*3000"><option value="1500*6000"></datalist>'+'<datalist id="piG">'+grpOpts()+'</datalist>';
-        [].forEach.call(box.querySelectorAll('[data-ns]'),function(e){ var i=+e.getAttribute('data-ns'); e.onchange=function(){ var r=rows[i]; r.toStock=e.checked; if(e.checked){ r.kind=r.kind||'mat'; if(!r.unit){ r.unit=r.kind==='cmp'?'шт':'м²'; } if(!r.size) r.size='1250*2500'; var us=box.querySelector('[data-nu="'+i+'"]'); if(us) us.value=r.unit; } hint(i); }; });
-        [].forEach.call(box.querySelectorAll('[data-nsz]'),function(e){ var i=+e.getAttribute('data-nsz'); e.oninput=function(){ rows[i].size=e.value; hint(i); }; });
+              '<span>цена и количество за:</span><select data-nu="'+i+'" style="padding:2px 6px;font-size:12px;font-weight:600">'+[['м²','м² (лист)'],['п.м','п.м (труба, профиль)'],['шт','шт'],['кг','кг'],['л','л']].map(function(u){ return '<option value="'+u[0]+'"'+((r.unit||'шт')===u[0]?' selected':'')+'>'+u[1]+'</option>'; }).join('')+'</select></span>'+
+              '<span data-nz style="display:none">размер листа, мм <input data-nsz="'+i+'" value="'+esc(r.size||'1250*2500')+'" list="piZ" style="width:100px;padding:2px 6px;font-size:12px"></span></div>'; }).join('')+'<datalist id="piZ"><option value="1250*2500"><option value="1000*2000"><option value="1500*3000"><option value="1500*6000"></datalist>'+'<datalist id="piG">'+grpOpts()+'</datalist>';
+        [].forEach.call(box.querySelectorAll('[data-ns]'),function(e){ var i=+e.getAttribute('data-ns'); e.onchange=function(){ var r=rows[i]; r.toStock=e.checked; r.autoStock=false; if(e.checked){ r.kind=r.kind||'mat'; if(!r.unit){ r.unit=r.kind==='cmp'?'шт':'м²'; } var us=box.querySelector('[data-nu="'+i+'"]'); if(us) us.value=r.unit; } hint(i); }; });
+        [].forEach.call(box.querySelectorAll('[data-nsz]'),function(e){ var i=+e.getAttribute('data-nsz'); e.oninput=function(){ rows[i].size=e.value; rows[i].sizeTouched=true; hint(i); }; });
         [].forEach.call(box.querySelectorAll('[data-nk2]'),function(e){ var i=+e.getAttribute('data-nk2'); e.onchange=function(){ var r=rows[i]; r.kind=e.value; if(!r.unitTouched){ r.unit=r.kind==='cmp'?'шт':'м²'; var us=box.querySelector('[data-nu="'+i+'"]'); if(us) us.value=r.unit; } hint(i); }; });
         [].forEach.call(box.querySelectorAll('[data-ng2]'),function(e){ var i=+e.getAttribute('data-ng2'); e.oninput=function(){ rows[i].grp=e.value; }; });
         [].forEach.call(box.querySelectorAll('[data-nu]'),function(e){ var i=+e.getAttribute('data-nu'); e.onchange=function(){ rows[i].unit=e.value; rows[i].unitTouched=true; hint(i); }; });
@@ -1407,8 +1424,9 @@
           if(o){ items.push({sig:o.sig,title:o.title,unit:o.unit,size:o.size,qty:r.qty||'',kg:r.kg||'',amount:r.amount||''}); return; }
           var it0={title:t,qty:r.qty||'',kg:r.kg||'',amount:r.amount||''}; items.push(it0);
           if(r.toStock){ if(!(purNum(r.qty)>0)){ bad=bad||('Позиция '+(i+1)+' («'+t+'»): чтобы завести на склад, впишите количество.'); return; } if(!(purNum(r.amount)>0)){ bad=bad||('Позиция '+(i+1)+' («'+t+'»): впишите сумму.'); return; }
-            if((r.unit||'шт')==='кг'&&!purNum(r.kg)) it0.kg=r.qty;
-            if(r.unit==='м²'&&!/^\s*[0-9]{3,4}\s*[*xх×]\s*[0-9]{3,4}\s*$/i.test(String(r.size||''))){ bad=bad||('Позиция '+(i+1)+' («'+t+'»): впишите размер листа, например 1250*2500.'); return; }
+            var uq=unitOf(r); if(!r.size) r.size='1250*2500';
+            if(uq==='кг'&&!purNum(r.kg)) it0.kg=r.qty;
+            if(uq==='м²'&&!/^\s*[0-9]{3,4}\s*[*xх×]\s*[0-9]{3,4}\s*$/i.test(String(r.size||''))){ bad=bad||('Позиция '+(i+1)+' («'+t+'»): впишите размер листа, например 1250*2500.'); return; }
             fresh.push({row:r,item:it0,title:t}); } });
         if(bad){ msg.textContent=bad; return; } if(!items.length){ msg.textContent='Добавьте хотя бы одну позицию.'; return; }
         var send=function(file){ msg.style.color='var(--amber)'; msg.textContent='Записываю…';
@@ -1420,7 +1438,11 @@
         // НОВОЕ НАЗВАНИЕ → ПОЗИЦИЯ СКЛАДА (решение Асхата, 10.12.2026): заводим позицию номенклатуры («Прочее»: название, группа, единица),
         // узнаём у сервера её складскую подпись, ставим цену из этой закупки и только потом записываем закупку
         var prep=function(){ if(!fresh.length) return Promise.resolve();
-          var U={'м²':'м2','п.м':'п.м','кг':'кг','л':'л','шт':'шт'}, news=fresh.map(function(f){ var r=f.row, k=r.kind==='cmp'?'cmp':'mat', un=r.unit||'шт';
+          var U={'м²':'м2','п.м':'п.м','кг':'кг','л':'л','шт':'шт'}, news=fresh.map(function(f){ var r=f.row, k=r.kind==='cmp'?'cmp':'mat', un=r.unit||'шт', rc=newRec(r);
+            if(rc){ var ir={ code:sNewCode(rc.kind), factory:false, cat:rc.sc.id, attrs:nomClone(rc.it.attrs), sec:'', lbl:'', spec:'', u:0 };
+              if(rc.unit==='м²'&&!ir.attrs.fmt) ir.attrs.fmt=String(r.size||'1250*2500').replace(/\s+/g,'').replace(/[xх×]/gi,'*');
+              if(rc.kind==='mat'){ ir.ost=0.15; ir.rah=0.04; } else { ir.ost=0; ir.rah=0.07; ir.m=1; }
+              nomRebuild(rc.kind,ir); ir.updatedAt=new Date().toISOString(); if(ME&&ME.name) ir.by=ME.name; f.kind=rc.kind; f.it=ir; return ir; }
             var szv=un==='м²'?String(r.size||'').replace(/\s+/g,'').replace(/[xх×]/gi,'*'):'';
             var it={ code:sNewCode(k), factory:false, cat:'other', attrs:{name:f.title,unit:un,size:szv}, sec:String(r.grp||'').trim()||(k==='mat'?'ДРУГИЕ МАТЕРИАЛЫ':'ДРУГИЕ КОМПОНЕНТЫ'), lbl:f.title+' ('+U[un]+')', spec:szv, u:0 }; if(un==='м²') it.sheet=true;
             if(k==='mat'){ it.ost=0.15; it.rah=0.04; } else { it.ost=0; it.rah=0.07; it.m=1; }
