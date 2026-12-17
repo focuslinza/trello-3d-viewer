@@ -133,8 +133,10 @@
       document.body.appendChild(t); setTimeout(function () { t.remove(); }, warn ? 6000 : 3000);
     }
     // silent — окно не закрыто, а сменилось другим (оплата по всему счёту): onClose не зовём, иначе окно-хозяин закроется вместе с новым окном
-    function close(silent) { ov.remove(); document.removeEventListener('keydown', onKey); if (!silent && opts.onClose) try { opts.onClose(); } catch (x) {} }
-    function onKey(e) { if (e.key === 'Escape') close(); }
+    // silent — только явное true: кнопка «Закрыть» передаёт сюда событие щелчка, и окно-хозяин из-за этого не закрывалось (17.12.2026).
+    // byHand — закрыл сам человек (кнопка, Esc): окно-хозяин закрывается сразу, без паузы на сообщение
+    function close(silent) { var byHand = !!(silent && silent !== true); ov.remove(); document.removeEventListener('keydown', onKey); if (silent !== true && opts.onClose) try { opts.onClose(byHand); } catch (x) {} }
+    function onKey(e) { if (e.key === 'Escape') close(e); }
     document.addEventListener('keydown', onKey);
     ov.addEventListener('mousedown', function (e) { if (e.target === ov) close(); });
     function draw() {
@@ -301,8 +303,10 @@
     function invDlg(S) {
       var method = '', busy = false;
       var ov = document.createElement('div'); ov.className = 'pdl-ov'; ov.innerHTML = '<div class="pdl"></div>'; document.body.appendChild(ov);
-      function close(silent) { ov.remove(); document.removeEventListener('keydown', onKey); if (!silent && opts.onClose) try { opts.onClose(); } catch (x) {} }
-      function onKey(e) { if (e.key === 'Escape') close(); }
+      // silent — только явное true: кнопка «Закрыть» передаёт сюда событие щелчка, и окно-хозяин из-за этого не закрывалось (17.12.2026).
+    // byHand — закрыл сам человек (кнопка, Esc): окно-хозяин закрывается сразу, без паузы на сообщение
+    function close(silent) { var byHand = !!(silent && silent !== true); ov.remove(); document.removeEventListener('keydown', onKey); if (silent !== true && opts.onClose) try { opts.onClose(byHand); } catch (x) {} }
+      function onKey(e) { if (e.key === 'Escape') close(e); }
       document.addEventListener('keydown', onKey);
       ov.addEventListener('mousedown', function (e) { if (e.target === ov) close(); });
       function toast(msg, warn) {

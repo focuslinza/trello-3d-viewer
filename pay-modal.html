@@ -6,7 +6,7 @@
   <title>Оплата заказа</title>
   <script src="https://p.trellocdn.com/power-up.min.js"></script>
   <script src="./config.js"></script>
-  <script src="./pay-dialog.js?v=22"></script>
+  <script src="./pay-dialog.js?v=23"></script>
   <style>html,body{margin:0;background:#1d2125;color:#dbe4ec;font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;}</style>
   <!-- ОДНО ОКНО, А НЕ «ОКНО В ОКНЕ» (решение Асхата, 19.11.2026): здесь форма оплаты занимает всё окно —
        без своего затемнения, рамки и тени (они нужны только когда форма всплывает поверх другого окна) -->
@@ -26,7 +26,8 @@
   var t = window.TrelloPowerUp.iframe();
   var cardId = t.arg('cardId'), title = t.arg('title') || '';
   var closed = false;
-  function done(){ if (closed) return; closed = true; setTimeout(function(){ t.closeModal(); }, 1300); }
+  // byHand — человек сам нажал «Закрыть»: закрываем сразу; после внесения оплаты — пауза, чтобы успеть прочитать сообщение
+  function done(byHand){ if (closed) return; closed = true; setTimeout(function(){ t.closeModal(); }, byHand === true ? 0 : 1300); }
   if (!window.openPayDialog || !cardId) { document.body.innerHTML = '<div style="padding:30px">Окно оплаты не загрузилось — закройте и откройте снова.</div>'; return; }
   window.openPayDialog({ cardId: cardId, title: title, onClose: done });
   // ОКНО ПО РАЗМЕРУ СОДЕРЖИМОГО (решение Асхата, 24.11.2026): сообщаем доске высоту — окно без пустого места снизу
