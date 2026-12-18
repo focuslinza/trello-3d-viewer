@@ -1108,8 +1108,9 @@
           .then(function(j){ if(!j||!j.ok) throw new Error((j&&j.error)||'монтаж не сохранился'); MZ_CACHE[MZ.cardId]=mzPayload(); })
       : Promise.resolve();
     mzSave.catch(function(e){ alert('Монтаж не сохранился: '+(e&&e.message||e)+'\nСчёт не выпущен.'); gen.disabled=false; gen.textContent='🧾 Создать счёт'; throw e; })
-    .then(function(){ return fetch(WORKER+'/invoice-commit'); }).then(function(r){return r.json();}).then(function(j){
+    .then(function(){ return window.__INV_KEEP_NUM ? {ok:false} : fetch(WORKER+'/invoice-commit').then(function(r){return r.json();}); }).then(function(j){
       var data=buildData();
+      if(window.__INV_KEEP_NUM) data.number=String(window.__INV_KEEP_NUM);   // повтор после обрыва связи: номер уже взят, второй раз не берём
       if(CASH_INFO) data.cashInfo=CASH_INFO;
       if(j&&j.ok && (!document.getElementById('inum').value || +document.getElementById('inum').value===invNumber)){
         data.number=String(j.number); // use committed number unless user typed a custom one
@@ -1141,9 +1142,18 @@
           mzCardId:(function(){ var ids=selectedOrders().filter(function(o){ return !o.isRepair; }).map(function(o){ return o.cardId; });
             return (mzValid() && ids.indexOf(MZ.cardId)<0) ? MZ.cardId : ''; })()
         })
-      }).then(function(r){return r.json();}).catch(function(){return {};})
+      }).then(function(r){return r.json();})
+      // СВЯЗЬ ОБОРВАЛАСЬ ПРИ СОХРАНЕНИИ (18.12.2026): раньше ошибка проглатывалась — PDF скачивался, а счёта в журнале могло
+      // не быть. Теперь проверяем по журналу, записался ли счёт; не записался — PDF не выдаём и просим нажать ещё раз
+      // (номер остаётся тот же, чтобы не было пропуска в нумерации).
+      .catch(function(){ return fetch(WORKER+'/invoice-list?slim=1&_='+Date.now()).then(function(r){return r.json();}).then(function(j){
+          var has=((j&&j.rows)||[]).some(function(iv){ return String(iv.number||'')===String(data.number||'') && +iv.archived!==1; });
+          return has ? {ok:true} : {error:'Счёт не сохранился — пропала связь с сервером. Нажмите «Создать счёт» ещё раз: номер останется '+data.number+'.', keepNum:1};
+        }).catch(function(){ return {error:'Счёт не сохранился — нет связи с сервером. Проверьте интернет и нажмите «Создать счёт» ещё раз: номер останется '+data.number+'.', keepNum:1}; }); })
       .then(function(sv){
-        if(sv && sv.error){ gen.textContent='🧾 Создать счёт'; gen.disabled=false; alert(sv.error); throw '__stop'; }
+        if(sv && sv.error){ if(sv.keepNum){ window.__INV_KEEP_NUM=data.number; } gen.textContent='🧾 Создать счёт'; gen.disabled=false; alert(sv.error); throw '__stop'; }
+        if(!sv || !sv.ok){ gen.textContent='🧾 Создать счёт'; gen.disabled=false; alert('Сервер не подтвердил сохранение счёта. Нажмите «Создать счёт» ещё раз.'); throw '__stop'; }
+        window.__INV_KEEP_NUM=null;
         pdfMake.createPdf(dd).download(fname);
       })
       // 2) перенос карточек в «Ждем оплату» — БЕЗ статуса «выслан» (moveOnly):
